@@ -1,0 +1,309 @@
+import { buildKeywordAnalysis } from '@/lib/analysis';
+import { parseSearchResults, parseResultCount } from '@/lib/amazon-parser';
+import { estimateMonthlyRevenue } from '@/lib/revenue-estimator';
+import {
+  detectMarketplace,
+  getKeywordFromUrl,
+  isSearchPage,
+  normalizeAmazonUrl,
+} from '@/lib/marketplaces';
+import {
+  getExtensionState,
+  getUserSettings,
+  subscribeStorage,
+  saveKeyword,
+  getSavedKeywords,
+} from '@/lib/storage';
+import type {
+  BookResult,
+  ExtensionState,
+  KeywordAnalysis,
+  MessageType,
+  SavedKeyword,
+  UserSettings,
+} from '@/lib/types';
+import { renderListingOverlay, findResultElementByAsin, updateListingBsr } from './listing-overlay';
+import {
+  renderAnalysisPanel,
+  removeAnalysisPanel,
+  showParseError,
+  showToast,
+} from './keyword-analysis-panel';
+import { syncFocusMode } from './focus-mode';
+import { initAutocompletePanel } from './autocomplete-panel';
+import { debounce } from '@/lib/dom-utils';
+
+let books: BookResult[] = [];
+let analysis: KeywordAnalysis | null = null;
+let state: ExtensionState;
+let settings: UserSettings;
+let bsrPending = 0;
+let reanalyzeId: string | null = null;
+
+async function init(): Promise<void> {
+  const url = normalizeAmazonUrl(location.href);
+  if (!isSearchPage(url)) return;
+
+  const marketplace = detectMarketplace(url);
+  if (!marketplace) return;
+
+  state = await getExtensionState();
+  settings = await getUserSettings();
+  if (!state.enabled) return;
+
+  const params = new URL(url).searchParams;
+  reanalyzeId = params.get('kdp_reanalyze');
+
+  syncFocusMode(state.uiMode);
+  void initAutocompletePanel(marketplace, state.bookType, state, state.uiMode === 'focus');
+
+  subscribeStorage((changes) => {
+    if (changes.extensionState) {
+      void reload();
+    }
+    if (changes.userSettings) {
+      void reload();
+    }
+  });
+
+  chrome.runtime.onMessage.addListener(onMessage);
+  await runAnalysis();
+  observeResults();
+}
+
+async function reload(): Promise<void> {
+  state = await getExtensionState();
+  settings = await getUserSettings();
+  if (!state.enabled) {
+    teardown();
+    return;
+  }
+  syncFocusMode(state.uiMode);
+  await runAnalysis();
+}
+
+function teardown(): void {
+  removeAnalysisPanel();
+  document.querySelectorAll('.kdp-overlay').forEach((el) => el.remove());
+  document.body.classList.remove('kdp-focus-mode');
+}
+
+async function runAnalysis(): Promise<void> {
+  const marketplace = detectMarketplace(location.href)!;
+  const keyword = getKeywordFromUrl(location.href);
+  if (!keyword) return;
+
+  try {
+    books = parseSearchResults(document, marketplace, keyword);
+    if (books.length === 0) {
+      showParseError();
+      return;
+    }
+
+    const firstPage = books;
+    const titleMatchCount = firstPage.filter((b) => b.hasExactTitleMatch).length;
+    const resultCount = parseResultCount(document) || books.length;
+
+    renderAnalysisPanel(null, state, {
+      loading: true,
+      focusTheme: state.uiMode === 'focus',
+    });
+
+    renderAllOverlays();
+
+    const sampleSize = settings.bsrSampleSize;
+    const toFetch = books.slice(0, sampleSize);
+    bsrPending = toFetch.filter((b) => b.bsr === null).length;
+
+    for (const book of toFetch) {
+      if (book.bsr === null) {
+        chrome.runtime.sendMessage({
+          type: 'FETCH_BSR',
+          asin: book.asin,
+          productUrl: book.productUrl,
+          marketplace,
+        } satisfies MessageType);
+      }
+    }
+
+    if (bsrPending === 0) {
+      finalizeAnalysis(keyword, marketplace, titleMatchCount, firstPage.length, resultCount);
+    } else {
+      // Partial analysis without BSR
+      updatePartialAnalysis(keyword, marketplace, titleMatchCount, firstPage.length, resultCount);
+    }
+  } catch (err) {
+    chrome.runtime.sendMessage({
+      type: 'PARSE_FAILURE',
+      context: 'search parse',
+      error: err instanceof Error ? err.message : String(err),
+    } satisfies MessageType);
+    if (reanalyzeId) {
+      showToast('Re-analysis failed. Try again.');
+    } else {
+      showParseError();
+    }
+  }
+}
+
+function updatePartialAnalysis(
+  keyword: string,
+  marketplace: import('@/lib/types').Marketplace,
+  titleMatchCount: number,
+  titleSample: number,
+  resultCount: number,
+): void {
+  analysis = buildKeywordAnalysis({
+    keyword,
+    marketplace,
+    bookType: state.bookType,
+    searchUrl: location.href.split('?kdp_reanalyze')[0],
+    bookResults: books,
+    resultCount,
+    titleMatchCount,
+    titleMatchSampleSize: titleSample,
+    settings,
+    bsrSampleSize: settings.bsrSampleSize,
+  });
+  renderAnalysisPanel(analysis, state, {
+    loading: bsrPending > 0,
+    focusTheme: state.uiMode === 'focus',
+    onSave: () => void handleSave(),
+  });
+}
+
+function finalizeAnalysis(
+  keyword: string,
+  marketplace: import('@/lib/types').Marketplace,
+  titleMatchCount: number,
+  titleSample: number,
+  resultCount: number,
+): void {
+  analysis = buildKeywordAnalysis({
+    keyword,
+    marketplace,
+    bookType: state.bookType,
+    searchUrl: location.href.split('?kdp_reanalyze')[0],
+    bookResults: books,
+    resultCount,
+    titleMatchCount,
+    titleMatchSampleSize: titleSample,
+    settings,
+    bsrSampleSize: settings.bsrSampleSize,
+  });
+  renderAnalysisPanel(analysis, state, {
+    loading: false,
+    focusTheme: state.uiMode === 'focus',
+    onSave: () => void handleSave(),
+  });
+
+  if (reanalyzeId) {
+    void completeReanalyze(reanalyzeId);
+  }
+}
+
+function onMessage(message: MessageType): void {
+  if (message.type !== 'BSR_RESULT') return;
+  const book = books.find((b) => b.asin === message.asin);
+  if (!book) return;
+
+  book.bsr = message.bsr;
+  if (message.bsr !== null && book.price !== null) {
+    const est = estimateMonthlyRevenue(
+      message.bsr,
+      book.price,
+      detectMarketplace(location.href)!,
+      settings.royaltyAssumption,
+    );
+    book.estimatedMonthlySales = est.sales;
+    book.estimatedMonthlyRevenue = est.revenue;
+  }
+
+  const resultEl = findResultElementByAsin(message.asin);
+  if (resultEl) {
+    updateListingBsr(
+      resultEl,
+      book,
+      state,
+      state.bookType,
+      detectMarketplace(location.href)!,
+    );
+  }
+
+  if (bsrPending > 0) bsrPending--;
+  if (bsrPending <= 0) {
+    const keyword = getKeywordFromUrl(location.href);
+    const marketplace = detectMarketplace(location.href)!;
+    const titleMatchCount = books.filter((b) => b.hasExactTitleMatch).length;
+    finalizeAnalysis(
+      keyword,
+      marketplace,
+      titleMatchCount,
+      books.length,
+      parseResultCount(document) || books.length,
+    );
+  }
+}
+
+function renderAllOverlays(): void {
+  const marketplace = detectMarketplace(location.href)!;
+  for (const book of books.slice(0, 10)) {
+    const el = findResultElementByAsin(book.asin);
+    if (el) renderListingOverlay(el, book, state, state.bookType, marketplace);
+  }
+}
+
+function observeResults(): void {
+  const target =
+    document.querySelector('[data-component-type="s-search-results"]') ??
+    document.querySelector('.s-main-slot');
+  if (!target) return;
+  const handler = debounce(() => {
+    void runAnalysis();
+  }, 500);
+  const observer = new MutationObserver(handler);
+  observer.observe(target, { childList: true, subtree: true });
+}
+
+async function handleSave(): Promise<void> {
+  if (!analysis) return;
+  const record: SavedKeyword = {
+    id: crypto.randomUUID(),
+    keyword: analysis.keyword,
+    marketplace: analysis.marketplace,
+    bookType: analysis.bookType,
+    searchUrl: analysis.searchUrl,
+    savedDate: new Date().toISOString(),
+    opportunityScore: analysis.opportunityScore,
+    scoreLabel: analysis.scoreLabel,
+    headlineSummary: analysis.headlineSummary,
+    flags: analysis.flags,
+    notes: '',
+    tags: [],
+    lastAnalysedDate: new Date().toISOString(),
+  };
+  await saveKeyword(record);
+  showToast(`Saved "${analysis.keyword}" (${analysis.opportunityScore}/100)`);
+}
+
+async function completeReanalyze(savedId: string): Promise<void> {
+  if (!analysis) return;
+  const list = await getSavedKeywords();
+  const existing = list.find((k) => k.id === savedId);
+  if (!existing) return;
+
+  const oldScore = existing.opportunityScore;
+  const updated: SavedKeyword = {
+    ...existing,
+    opportunityScore: analysis.opportunityScore,
+    scoreLabel: analysis.scoreLabel,
+    headlineSummary: analysis.headlineSummary,
+    flags: analysis.flags,
+    lastAnalysedDate: new Date().toISOString(),
+  };
+  await saveKeyword(updated);
+  showToast(`Updated. Score ${oldScore} → ${analysis.opportunityScore}`);
+}
+
+void init();
+
