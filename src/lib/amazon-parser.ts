@@ -8,19 +8,29 @@ export { parseBsrFromProductHtml } from './bsr-parser';
 const RESULT_SELECTORS = [
   '[data-component-type="s-search-result"]',
   '.s-result-item[data-asin]',
+  '[role="listitem"][data-asin]',
   'motion\\:div[data-asin]',
 ];
 
 function queryAll(root: ParentNode, selectors: string[]): Element[] {
+  const found = new Set<Element>();
+  try {
+    root.querySelectorAll(selectors.join(',')).forEach((node) => found.add(node));
+    return Array.from(found);
+  } catch {
+    /* Fall back to trying selectors independently below. */
+  }
+
   for (const sel of selectors) {
     try {
-      const nodes = Array.from(root.querySelectorAll(sel));
-      if (nodes.length > 0) return nodes;
+      root.querySelectorAll(sel).forEach((node) => found.add(node));
     } catch {
       /* invalid selector */
     }
   }
-  return [];
+  return Array.from(found).sort((a, b) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1,
+  );
 }
 
 function textOf(el: Element | null, selectors: string[]): string | null {
@@ -233,9 +243,11 @@ function extractAsin(el: Element): string | null {
     el.getAttribute('data-asin') ??
     el.querySelector('[data-asin]')?.getAttribute('data-asin');
   if (asin && /^[A-Z0-9]{10}$/i.test(asin)) return asin;
-  const href = el.querySelector('a[href*="/dp/"]')?.getAttribute('href');
+  const href = el
+    .querySelector('a[href*="/dp/"], a[href*="/gp/product/"]')
+    ?.getAttribute('href');
   if (href) {
-    const m = href.match(/\/dp\/([A-Z0-9]{10})/i);
+    const m = href.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
     if (m) return m[1];
   }
   return null;
@@ -298,15 +310,18 @@ export function parseSearchResults(
   marketplace: Marketplace,
   keyword: string,
 ): BookResult[] {
-  const nodes = queryAll(doc, RESULT_SELECTORS).filter(
-    (el) => extractAsin(el) !== null,
-  );
-
+  const nodes = queryAll(doc, RESULT_SELECTORS);
   const results: BookResult[] = [];
+  const seenAsins = new Set<string>();
   let pos = 0;
   for (const node of nodes) {
+    const asin = extractAsin(node);
+    if (!asin || seenAsins.has(asin)) continue;
     const book = parseResultElement(node, ++pos, marketplace, keyword);
-    if (book) results.push(book);
+    if (book) {
+      seenAsins.add(book.asin);
+      results.push(book);
+    }
   }
   return results;
 }

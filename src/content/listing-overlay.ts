@@ -121,7 +121,37 @@ export function updateListingBsr(
 }
 
 export function findResultElementByAsin(asin: string): Element | null {
-  const el = document.querySelector(`[data-asin="${asin}"]`);
-  return el;
+  const selectors = [
+    `[data-asin="${asin}"]`,
+    `a[href*="/dp/${asin}"]`,
+    `a[href*="/gp/product/${asin}"]`,
+  ];
+  const match = document.querySelector(selectors.join(','));
+  if (!match) return null;
+  return findResultContainer(match, asin);
+}
+
+function findResultContainer(match: Element, asin: string): Element {
+  const selectors = [
+    '[data-component-type="s-search-result"]',
+    '.s-result-item',
+    '[role="listitem"]',
+    'motion\\:div',
+  ];
+
+  for (const selector of selectors) {
+    const container = match.closest(selector);
+    if (container && containsAsin(container, asin)) return container;
+  }
+  return match;
+}
+
+function containsAsin(el: Element, asin: string): boolean {
+  return (
+    el.getAttribute('data-asin') === asin ||
+    el.querySelector(
+      `[data-asin="${asin}"], a[href*="/dp/${asin}"], a[href*="/gp/product/${asin}"]`,
+    ) !== null
+  );
 }
 

@@ -309,7 +309,7 @@ function onMessage(message: MessageType): void {
 
 function renderAllOverlays(): void {
   const marketplace = detectMarketplace(location.href)!;
-  for (const book of books.slice(0, 10)) {
+  for (const book of books) {
     const el = findResultElementByAsin(book.asin);
     if (el) {
       renderListingOverlay(el, book, state, state.bookType, marketplace, settings);

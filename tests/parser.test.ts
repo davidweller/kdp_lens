@@ -80,6 +80,47 @@ describe('amazon-parser', () => {
     });
   });
 
+  it('parses mixed Amazon result containers instead of stopping at the first selector match', () => {
+    document.body.innerHTML = `
+      <div data-component-type="s-search-result" data-asin="B0FIRST001">
+        <h2><a href="/dp/B0FIRST001"><span>First Selector Book</span></a></h2>
+      </div>
+      <div class="s-result-item" data-asin="B0SECOND02">
+        <h2><a href="/dp/B0SECOND02"><span>Second Selector Book</span></a></h2>
+      </div>
+      <div role="listitem" data-asin="B0THIRD003">
+        <h2><a href="/dp/B0THIRD003"><span>Role Selector Book</span></a></h2>
+      </div>
+    `;
+
+    const results = parseSearchResults(document, 'uk', 'selector book');
+
+    expect(results.map((book) => book.asin)).toEqual([
+      'B0FIRST001',
+      'B0SECOND02',
+      'B0THIRD003',
+    ]);
+  });
+
+  it('deduplicates nested result selector matches by ASIN', () => {
+    document.body.innerHTML = `
+      <div data-component-type="s-search-result">
+        <div class="s-result-item" data-asin="B0NESTED01">
+          <h2><a href="/dp/B0NESTED01"><span>Nested Selector Book</span></a></h2>
+        </div>
+      </div>
+    `;
+
+    const results = parseSearchResults(document, 'uk', 'nested selector');
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      asin: 'B0NESTED01',
+      title: 'Nested Selector Book',
+      searchPosition: 1,
+    });
+  });
+
   it('expands compact Amazon review counts', () => {
     document.body.innerHTML = `
       <div data-component-type="s-search-result" data-asin="B012345678">

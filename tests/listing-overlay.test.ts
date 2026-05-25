@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { renderListingOverlay } from '@/content/listing-overlay';
+import { findResultElementByAsin, renderListingOverlay } from '@/content/listing-overlay';
 import { makeBook, makeState } from './helpers/book';
 
 describe('renderListingOverlay', () => {
@@ -70,5 +70,17 @@ describe('renderListingOverlay', () => {
     expect(overlayText).not.toContain('ASIN:');
     expect(overlayText).not.toContain('Published:');
     expect(overlayText).not.toContain('Category:');
+  });
+
+  it('finds the full result card when ASIN only appears in the product link', () => {
+    document.body.innerHTML = `
+      <div data-component-type="s-search-result" id="result-card">
+        <h2><a href="/Example-Book/dp/B09LINK123"><span>Example Book</span></a></h2>
+      </div>
+    `;
+
+    expect(findResultElementByAsin('B09LINK123')).toBe(
+      document.getElementById('result-card'),
+    );
   });
 });
