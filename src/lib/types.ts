@@ -92,6 +92,13 @@ export interface SavedKeyword {
   lastAnalysedDate: string;
 }
 
+export interface ProductPageDetails {
+  bsr: number | null;
+  publisher: string | null;
+  publisherType: PublisherType;
+  categories: string[];
+}
+
 export interface UserSettings {
   defaultMode: BookType;
   defaultMarketplace: Marketplace | 'auto';
@@ -117,6 +124,9 @@ export interface BsrCacheEntry {
   marketplace: Marketplace;
   bsr: number;
   fetchedAt: string;
+  publisher?: string | null;
+  publisherType?: PublisherType;
+  categories?: string[];
 }
 
 export interface AutocompletePanelPosition {
@@ -151,7 +161,15 @@ export const DEFAULT_FIELD_VISIBILITY: Record<FieldVisibilityKey, boolean> = {
 // Message protocol
 export type MessageType =
   | { type: 'FETCH_BSR'; asin: string; productUrl: string; marketplace: Marketplace }
-  | { type: 'BSR_RESULT'; asin: string; bsr: number | null; fromCache: boolean }
+  | {
+      type: 'BSR_RESULT';
+      asin: string;
+      bsr: number | null;
+      fromCache: boolean;
+      publisher?: string | null;
+      publisherType?: PublisherType;
+      categories?: string[];
+    }
   | { type: 'PARSE_FAILURE'; context: string; error: string }
   | { type: 'GET_STATE' }
   | { type: 'REANALYZE_COMPLETE'; savedId: string; success: boolean; oldScore?: number; newScore?: number };

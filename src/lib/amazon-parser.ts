@@ -3,6 +3,8 @@ import { MARKETPLACES } from './marketplaces';
 import { titleContainsKeyword } from './title-match';
 import type { BookResult, Marketplace, PublisherType } from './types';
 
+export { parseBsrFromProductHtml } from './bsr-parser';
+
 const RESULT_SELECTORS = [
   '[data-component-type="s-search-result"]',
   '.s-result-item[data-asin]',
@@ -73,28 +75,28 @@ export function classifyPublisher(publisher: string | null): PublisherType {
   return 'unknown';
 }
 
-export function parseBsrFromProductHtml(html: string): number | null {
-  const patterns = [
-    /Best Sellers Rank[^#]*#([\d,]+)/i,
-    /Amazon Best Sellers Rank[^#]*#([\d,]+)/i,
-    /"#([\d,]+)"[^<]*in[^<]*(?:Books|Kindle Store)/i,
-  ];
-  for (const p of patterns) {
-    const m = html.match(p);
-    if (m) {
-      const n = parseInt(m[1].replace(/,/g, ''), 10);
-      if (Number.isFinite(n)) return n;
-    }
-  }
-  const rankBlock = html.match(/productDetails_detailBullets_sections[^>]*>([\s\S]*?)<\/table>/i);
-  if (rankBlock) {
-    const inner = rankBlock[1].match(/#([\d,]+)/);
-    if (inner) {
-      const n = parseInt(inner[1].replace(/,/g, ''), 10);
-      if (Number.isFinite(n)) return n;
-    }
-  }
-  return null;
+/** Keep BSR/revenue fetched from product pages when search HTML is re-parsed. */
+export function mergeParsedBooks(
+  fresh: BookResult[],
+  previous: BookResult[],
+): BookResult[] {
+  if (previous.length === 0) return fresh;
+  const prev = new Map(previous.map((b) => [b.asin, b]));
+  return fresh.map((book) => {
+    const old = prev.get(book.asin);
+    if (!old) return book;
+    return {
+      ...book,
+      bsr: old.bsr ?? book.bsr,
+      estimatedMonthlySales: old.estimatedMonthlySales ?? book.estimatedMonthlySales,
+      estimatedMonthlyRevenue:
+        old.estimatedMonthlyRevenue ?? book.estimatedMonthlyRevenue,
+      publisher: old.publisher ?? book.publisher,
+      publisherType:
+        old.publisherType !== 'unknown' ? old.publisherType : book.publisherType,
+      categories: old.categories.length > 0 ? old.categories : book.categories,
+    };
+  });
 }
 
 function extractAsin(el: Element): string | null {

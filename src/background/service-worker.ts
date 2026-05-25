@@ -1,11 +1,13 @@
-import { parseBsrFromProductHtml } from '@/lib/amazon-parser';
+import { parseProductPageDetailsFromHtml } from '@/lib/bsr-parser';
 import {
-  getCachedBsr,
+  getCachedBsrEntry,
+  getExtensionState,
   getUserSettings,
   logParseFailure,
   setCachedBsr,
+  setExtensionState,
 } from '@/lib/storage';
-import type { MessageType, Marketplace } from '@/lib/types';
+import type { MessageType, Marketplace, ProductPageDetails } from '@/lib/types';
 
 interface FetchJob {
   asin: string;
@@ -19,9 +21,6 @@ let processing = false;
 
 chrome.runtime.onInstalled.addListener(async () => {
   console.log('[KDP Research] Extension installed');
-  const { getUserSettings, getExtensionState, setExtensionState } = await import(
-    '@/lib/storage'
-  );
   const settings = await getUserSettings();
   if (settings.focusModeByDefault) {
     const state = await getExtensionState();
@@ -37,9 +36,14 @@ async function processQueue(): Promise<void> {
   while (queue.length > 0) {
     const job = queue.shift()!;
     try {
-      const cached = await getCachedBsr(job.asin, job.marketplace);
-      if (cached !== null) {
-        await broadcastBsr(job.asin, cached, true);
+      const cached = await getCachedBsrEntry(job.asin, job.marketplace);
+      if (cached && cached.publisherType && cached.categories) {
+        await broadcastBsr(job.asin, cached.bsr, true, {
+          bsr: cached.bsr,
+          publisher: cached.publisher ?? null,
+          publisherType: cached.publisherType,
+          categories: cached.categories,
+        });
         continue;
       }
 
@@ -49,16 +53,20 @@ async function processQueue(): Promise<void> {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const html = await res.text();
-      const bsr = parseBsrFromProductHtml(html);
+      const details = parseProductPageDetailsFromHtml(html);
+      const bsr = details.bsr;
       if (bsr !== null) {
         await setCachedBsr({
           asin: job.asin,
           marketplace: job.marketplace,
           bsr,
           fetchedAt: new Date().toISOString(),
+          publisher: details.publisher,
+          publisherType: details.publisherType,
+          categories: details.categories,
         });
       }
-      await broadcastBsr(job.asin, bsr, false);
+      await broadcastBsr(job.asin, bsr, false, details);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       await logParseFailure(`BSR fetch ${job.asin}`, msg);
@@ -73,8 +81,17 @@ async function broadcastBsr(
   asin: string,
   bsr: number | null,
   fromCache: boolean,
+  details?: ProductPageDetails,
 ): Promise<void> {
-  const message: MessageType = { type: 'BSR_RESULT', asin, bsr, fromCache };
+  const message: MessageType = {
+    type: 'BSR_RESULT',
+    asin,
+    bsr,
+    fromCache,
+    publisher: details?.publisher,
+    publisherType: details?.publisherType,
+    categories: details?.categories,
+  };
   const tabs = await chrome.tabs.query({
     url: ['https://www.amazon.co.uk/*', 'https://www.amazon.com/*'],
   });
@@ -99,7 +116,10 @@ chrome.runtime.onMessage.addListener(
         productUrl: message.productUrl,
         marketplace: message.marketplace,
       });
-      void processQueue();
+      void processQueue().catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        void logParseFailure('BSR queue', msg);
+      });
       sendResponse({ ok: true });
       return true;
     }

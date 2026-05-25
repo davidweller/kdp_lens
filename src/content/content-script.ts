@@ -1,5 +1,9 @@
 import { buildKeywordAnalysis } from '@/lib/analysis';
-import { parseSearchResults, parseResultCount } from '@/lib/amazon-parser';
+import {
+  mergeParsedBooks,
+  parseSearchResults,
+  parseResultCount,
+} from '@/lib/amazon-parser';
 import { estimateMonthlyRevenue } from '@/lib/revenue-estimator';
 import {
   detectMarketplace,
@@ -38,7 +42,11 @@ let analysis: KeywordAnalysis | null = null;
 let state: ExtensionState;
 let settings: UserSettings;
 let bsrPending = 0;
+const pendingBsrAsins = new Set<string>();
 let reanalyzeId: string | null = null;
+
+const KDP_ROOT_SELECTOR =
+  '.kdp-analysis-panel, .kdp-overlay, .kdp-autocomplete-panel, .kdp-ac-context-menu, .kdp-error-banner, .kdp-toast';
 
 async function init(): Promise<void> {
   const url = normalizeAmazonUrl(location.href);
@@ -86,6 +94,8 @@ function teardown(): void {
   removeAnalysisPanel();
   document.querySelectorAll('.kdp-overlay').forEach((el) => el.remove());
   document.body.classList.remove('kdp-focus-mode');
+  pendingBsrAsins.clear();
+  bsrPending = 0;
 }
 
 async function runAnalysis(): Promise<void> {
@@ -94,14 +104,15 @@ async function runAnalysis(): Promise<void> {
   if (!keyword) return;
 
   try {
-    books = parseSearchResults(document, marketplace, keyword);
+    const parsed = parseSearchResults(document, marketplace, keyword);
+    books = mergeParsedBooks(parsed, books);
     if (books.length === 0) {
       showParseError();
       return;
     }
 
-    const firstPage = books;
-    const titleMatchCount = firstPage.filter((b) => b.hasExactTitleMatch).length;
+    const titleMatchCount = books.filter((b) => b.hasExactTitleMatch).length;
+    const titleMatchSampleSize = books.length;
     const resultCount = parseResultCount(document) || books.length;
 
     renderAnalysisPanel(null, state, {
@@ -116,7 +127,8 @@ async function runAnalysis(): Promise<void> {
     bsrPending = toFetch.filter((b) => b.bsr === null).length;
 
     for (const book of toFetch) {
-      if (book.bsr === null) {
+      if (book.bsr === null && !pendingBsrAsins.has(book.asin)) {
+        pendingBsrAsins.add(book.asin);
         chrome.runtime.sendMessage({
           type: 'FETCH_BSR',
           asin: book.asin,
@@ -127,10 +139,21 @@ async function runAnalysis(): Promise<void> {
     }
 
     if (bsrPending === 0) {
-      finalizeAnalysis(keyword, marketplace, titleMatchCount, firstPage.length, resultCount);
+      finalizeAnalysis(
+        keyword,
+        marketplace,
+        titleMatchCount,
+        titleMatchSampleSize,
+        resultCount,
+      );
     } else {
-      // Partial analysis without BSR
-      updatePartialAnalysis(keyword, marketplace, titleMatchCount, firstPage.length, resultCount);
+      updatePartialAnalysis(
+        keyword,
+        marketplace,
+        titleMatchCount,
+        titleMatchSampleSize,
+        resultCount,
+      );
     }
   } catch (err) {
     chrome.runtime.sendMessage({
@@ -208,6 +231,15 @@ function onMessage(message: MessageType): void {
   if (!book) return;
 
   book.bsr = message.bsr;
+  if (message.publisher !== undefined) {
+    book.publisher = message.publisher;
+  }
+  if (message.publisherType) {
+    book.publisherType = message.publisherType;
+  }
+  if (message.categories) {
+    book.categories = message.categories;
+  }
   if (message.bsr !== null && book.price !== null) {
     const est = estimateMonthlyRevenue(
       message.bsr,
@@ -227,18 +259,29 @@ function onMessage(message: MessageType): void {
       state,
       state.bookType,
       detectMarketplace(location.href)!,
+      settings,
     );
   }
 
+  pendingBsrAsins.delete(message.asin);
   if (bsrPending > 0) bsrPending--;
   if (bsrPending <= 0) {
     const keyword = getKeywordFromUrl(location.href);
     const marketplace = detectMarketplace(location.href)!;
-    const titleMatchCount = books.filter((b) => b.hasExactTitleMatch).length;
     finalizeAnalysis(
       keyword,
       marketplace,
-      titleMatchCount,
+      books.filter((b) => b.hasExactTitleMatch).length,
+      books.length,
+      parseResultCount(document) || books.length,
+    );
+  } else {
+    const keyword = getKeywordFromUrl(location.href);
+    const marketplace = detectMarketplace(location.href)!;
+    updatePartialAnalysis(
+      keyword,
+      marketplace,
+      books.filter((b) => b.hasExactTitleMatch).length,
       books.length,
       parseResultCount(document) || books.length,
     );
@@ -249,8 +292,27 @@ function renderAllOverlays(): void {
   const marketplace = detectMarketplace(location.href)!;
   for (const book of books.slice(0, 10)) {
     const el = findResultElementByAsin(book.asin);
-    if (el) renderListingOverlay(el, book, state, state.bookType, marketplace);
+    if (el) {
+      renderListingOverlay(el, book, state, state.bookType, marketplace, settings);
+    }
   }
+}
+
+function isExtensionNode(node: Node): boolean {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return isExtensionNode(node.parentNode ?? document.body);
+  }
+  if (!(node instanceof Element)) return false;
+  return node.matches(KDP_ROOT_SELECTOR) || node.closest(KDP_ROOT_SELECTOR) !== null;
+}
+
+function isExtensionOnlyMutation(mutations: MutationRecord[]): boolean {
+  const touched: Node[] = [];
+  for (const m of mutations) {
+    touched.push(...Array.from(m.addedNodes), ...Array.from(m.removedNodes));
+  }
+  if (touched.length === 0) return false;
+  return touched.every((node) => isExtensionNode(node));
 }
 
 function observeResults(): void {
@@ -258,7 +320,8 @@ function observeResults(): void {
     document.querySelector('[data-component-type="s-search-results"]') ??
     document.querySelector('.s-main-slot');
   if (!target) return;
-  const handler = debounce(() => {
+  const handler = debounce((mutations: MutationRecord[]) => {
+    if (isExtensionOnlyMutation(mutations)) return;
     void runAnalysis();
   }, 500);
   const observer = new MutationObserver(handler);

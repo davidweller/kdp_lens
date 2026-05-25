@@ -1,4 +1,4 @@
-import type { BookResult, BookType, ThresholdSet } from './types';
+import type { BookResult, BookType, ThresholdSet, UserSettings } from './types';
 import { getThresholdSet } from './modes';
 
 export type ThresholdColor = 'green' | 'amber' | 'red' | 'grey';
@@ -40,8 +40,11 @@ export function indieColor(type: BookResult['publisherType']): ThresholdColor {
   return 'grey';
 }
 
-export function getThresholdsForBookType(bookType: BookType): ThresholdSet {
-  return getThresholdSet(bookType);
+export function getThresholdsForBookType(
+  bookType: BookType,
+  settings?: UserSettings | null,
+): ThresholdSet {
+  return getThresholdSet(bookType, settings);
 }
 
 export const DOT_CLASS: Record<ThresholdColor, string> = {

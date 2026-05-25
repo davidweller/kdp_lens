@@ -2,9 +2,10 @@ import { buildSearchUrl } from '@/lib/marketplaces';
 import { el } from '@/lib/dom-utils';
 import {
   getAutocompletePosition,
+  saveKeyword,
   setAutocompletePosition,
 } from '@/lib/storage';
-import type { BookType, ExtensionState, Marketplace } from '@/lib/types';
+import type { BookType, ExtensionState, Marketplace, SavedKeyword } from '@/lib/types';
 
 const PANEL_ID = 'kdp-autocomplete-panel';
 
@@ -26,7 +27,7 @@ export async function initAutocompletePanel(
     const suggestions = await fetchSuggestions(keyword, marketplace);
     if (!suggestions.length) return;
     removePanel();
-    panel = await buildPanel(keyword, suggestions, marketplace, focusTheme);
+    panel = await buildPanel(keyword, suggestions, marketplace, bookType, focusTheme);
     document.body.appendChild(panel);
     setupDrag(panel);
   };
@@ -84,6 +85,7 @@ async function buildPanel(
   keyword: string,
   suggestions: string[],
   marketplace: Marketplace,
+  bookType: BookType,
   focusTheme: boolean,
 ): Promise<HTMLDivElement> {
   const pos = await getAutocompletePosition();
@@ -102,40 +104,145 @@ async function buildPanel(
   header.appendChild(close);
   panel.appendChild(header);
 
-  const expansions = el('div', 'kdp-ac-section');
-  expansions.appendChild(el('div', 'kdp-ac-label', 'EXPANSIONS'));
-  const chipWrap = el('div');
-  for (const s of suggestions) {
-    const chip = el('span', 'kdp-chip', s);
-    chip.addEventListener('click', () => {
-      chrome.tabs.create({ url: buildSearchUrl(marketplace, s) });
-    });
-    chip.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      void navigator.clipboard.writeText(s);
-    });
-    chipWrap.appendChild(chip);
-  }
-  expansions.appendChild(chipWrap);
-  panel.appendChild(expansions);
-
-  const pre = suggestions.filter((s) => !s.toLowerCase().startsWith(keyword.toLowerCase()));
-  if (pre.length) {
-    const preSection = el('div', 'kdp-ac-section');
-    preSection.appendChild(el('div', 'kdp-ac-label', 'PRE-PHRASE'));
-    const preWrap = el('div');
-    for (const s of pre.slice(0, 8)) {
-      const chip = el('span', 'kdp-chip', s);
-      chip.addEventListener('click', () => {
-        chrome.tabs.create({ url: buildSearchUrl(marketplace, s) });
-      });
-      preWrap.appendChild(chip);
-    }
-    preSection.appendChild(preWrap);
-    panel.appendChild(preSection);
-  }
+  const grouped = groupSuggestions(keyword, suggestions);
+  appendSuggestionSection(panel, 'EXPANSIONS', grouped.expansions, marketplace, bookType);
+  appendSuggestionSection(panel, 'PRE-PHRASE', grouped.prePhrase, marketplace, bookType);
+  appendSuggestionSection(panel, 'BEFORE & OTHER', grouped.other, marketplace, bookType);
 
   return panel;
+}
+
+function groupSuggestions(
+  keyword: string,
+  suggestions: string[],
+): { expansions: string[]; prePhrase: string[]; other: string[] } {
+  const normalizedKeyword = keyword.toLowerCase();
+  const groups = { expansions: [] as string[], prePhrase: [] as string[], other: [] as string[] };
+  for (const suggestion of suggestions) {
+    const normalized = suggestion.toLowerCase();
+    if (normalized.startsWith(normalizedKeyword)) {
+      groups.expansions.push(suggestion);
+    } else if (normalized.includes(normalizedKeyword)) {
+      groups.prePhrase.push(suggestion);
+    } else {
+      groups.other.push(suggestion);
+    }
+  }
+  return groups;
+}
+
+function appendSuggestionSection(
+  panel: HTMLElement,
+  label: string,
+  suggestions: string[],
+  marketplace: Marketplace,
+  bookType: BookType,
+): void {
+  if (!suggestions.length) return;
+  const section = el('div', 'kdp-ac-section');
+  section.appendChild(el('div', 'kdp-ac-label', label));
+  const wrap = el('div');
+  for (const suggestion of suggestions) {
+    wrap.appendChild(buildSuggestionChip(suggestion, marketplace, bookType));
+  }
+  section.appendChild(wrap);
+  panel.appendChild(section);
+}
+
+function buildSuggestionChip(
+  suggestion: string,
+  marketplace: Marketplace,
+  bookType: BookType,
+): HTMLElement {
+  const chip = el('span', 'kdp-chip', suggestion);
+  chip.addEventListener('click', () => {
+    chrome.tabs.create({ url: buildSearchUrl(marketplace, suggestion) });
+  });
+  chip.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    showSuggestionMenu(event.clientX, event.clientY, suggestion, marketplace, bookType);
+  });
+  return chip;
+}
+
+function showSuggestionMenu(
+  x: number,
+  y: number,
+  suggestion: string,
+  marketplace: Marketplace,
+  bookType: BookType,
+): void {
+  document.querySelector('.kdp-ac-context-menu')?.remove();
+  const menu = el('div', 'kdp-ac-context-menu');
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+
+  menu.appendChild(
+    contextButton('Save keyword without opening', async () => {
+      await saveKeyword(buildSavedSuggestion(suggestion, marketplace, bookType));
+      showMiniToast(`Saved "${suggestion}"`);
+    }),
+  );
+  menu.appendChild(
+    contextButton('Copy keyword', async () => {
+      await navigator.clipboard.writeText(suggestion);
+      showMiniToast('Keyword copied');
+    }),
+  );
+  menu.appendChild(
+    contextButton('Open in this tab', () => {
+      window.location.href = buildSearchUrl(marketplace, suggestion);
+    }),
+  );
+
+  document.body.appendChild(menu);
+  const close = (event: MouseEvent) => {
+    if (!menu.contains(event.target as Node)) {
+      menu.remove();
+      document.removeEventListener('mousedown', close);
+    }
+  };
+  setTimeout(() => document.addEventListener('mousedown', close), 0);
+}
+
+function contextButton(label: string, action: () => void | Promise<void>): HTMLElement {
+  const button = el('button', '', label);
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    document.querySelector('.kdp-ac-context-menu')?.remove();
+    void action();
+  });
+  return button;
+}
+
+function buildSavedSuggestion(
+  keyword: string,
+  marketplace: Marketplace,
+  bookType: BookType,
+): SavedKeyword {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    keyword,
+    marketplace,
+    bookType,
+    searchUrl: buildSearchUrl(marketplace, keyword),
+    savedDate: now,
+    opportunityScore: 0,
+    scoreLabel: 'Weak',
+    headlineSummary: 'Saved without analysis',
+    flags: [],
+    notes: '',
+    tags: [],
+    lastAnalysedDate: now,
+  };
+}
+
+function showMiniToast(message: string): void {
+  document.querySelector('.kdp-toast')?.remove();
+  const toast = el('div', 'kdp-toast', message);
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
 }
 
 function setupDrag(panel: HTMLElement): void {

@@ -12,6 +12,7 @@ import {
   setUserSettings,
   getSavedKeywords,
   clearSavedKeywords,
+  setExtensionState,
 } from '@/lib/storage';
 import { exportKeywordsToCsv, downloadCsv, exportFilename } from '@/lib/export';
 import type { BookType, ThresholdSet, UserSettings } from '@/lib/types';
@@ -36,6 +37,14 @@ function App() {
 
   const save = async (partial: Partial<UserSettings>) => {
     const next = await setUserSettings(partial);
+    if (partial.defaultMode) {
+      await setExtensionState({ bookType: partial.defaultMode });
+    }
+    if (partial.focusModeByDefault !== undefined) {
+      await setExtensionState({
+        uiMode: partial.focusModeByDefault ? 'focus' : 'research',
+      });
+    }
     setSettings(next);
   };
 

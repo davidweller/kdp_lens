@@ -103,10 +103,10 @@ export async function getBsrCache(): Promise<BsrCacheEntry[]> {
   return (result[KEYS.bsrCache] as BsrCacheEntry[] | undefined) ?? [];
 }
 
-export async function getCachedBsr(
+export async function getCachedBsrEntry(
   asin: string,
   marketplace: import('./types').Marketplace,
-): Promise<number | null> {
+): Promise<BsrCacheEntry | null> {
   const cache = await getBsrCache();
   const entry = cache.find(
     (e) => e.asin === asin && e.marketplace === marketplace,
@@ -114,7 +114,15 @@ export async function getCachedBsr(
   if (!entry) return null;
   const age = Date.now() - new Date(entry.fetchedAt).getTime();
   if (age > 24 * 60 * 60 * 1000) return null;
-  return entry.bsr;
+  return entry;
+}
+
+export async function getCachedBsr(
+  asin: string,
+  marketplace: import('./types').Marketplace,
+): Promise<number | null> {
+  const entry = await getCachedBsrEntry(asin, marketplace);
+  return entry?.bsr ?? null;
 }
 
 export async function setCachedBsr(entry: BsrCacheEntry): Promise<void> {

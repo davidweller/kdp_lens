@@ -2,7 +2,13 @@ import { formatCurrency, getRevenueThreshold } from '@/lib/marketplaces';
 import { getThresholdsForBookType, DOT_CLASS, bsrColor, reviewColor, revenueColor, indieColor } from '@/lib/threshold-colors';
 import { el, classNames } from '@/lib/dom-utils';
 import { isFieldVisible } from '@/lib/storage';
-import type { BookResult, BookType, ExtensionState, Marketplace } from '@/lib/types';
+import type {
+  BookResult,
+  BookType,
+  ExtensionState,
+  Marketplace,
+  UserSettings,
+} from '@/lib/types';
 
 const OVERLAY_CLASS = 'kdp-overlay';
 
@@ -12,11 +18,12 @@ export function renderListingOverlay(
   state: ExtensionState,
   bookType: BookType,
   marketplace: Marketplace,
+  settings?: UserSettings | null,
 ): void {
   const existing = resultEl.querySelector(`.${OVERLAY_CLASS}`);
   if (existing) existing.remove();
 
-  const thresholds = getThresholdsForBookType(bookType);
+  const thresholds = getThresholdsForBookType(bookType, settings);
   const revThreshold = getRevenueThreshold(marketplace, thresholds);
   const fields: HTMLElement[] = [];
 
@@ -108,8 +115,9 @@ export function updateListingBsr(
   state: ExtensionState,
   bookType: BookType,
   marketplace: Marketplace,
+  settings?: UserSettings | null,
 ): void {
-  renderListingOverlay(resultEl, book, state, bookType, marketplace);
+  renderListingOverlay(resultEl, book, state, bookType, marketplace, settings);
 }
 
 export function findResultElementByAsin(asin: string): Element | null {
