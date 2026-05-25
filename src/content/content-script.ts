@@ -54,8 +54,6 @@ const KDP_ROOT_SELECTOR =
 
 async function init(): Promise<void> {
   const url = normalizeAmazonUrl(location.href);
-  if (!isSearchPage(url)) return;
-
   const marketplace = detectMarketplace(url);
   if (!marketplace) return;
 
@@ -63,10 +61,6 @@ async function init(): Promise<void> {
   settings = await getUserSettings();
   if (!state.enabled) return;
 
-  const params = new URL(url).searchParams;
-  reanalyzeId = params.get('kdp_reanalyze');
-
-  syncFocusMode(state.uiMode);
   void syncAutocompletePanel(marketplace);
 
   subscribeStorage((changes) => {
@@ -79,6 +73,13 @@ async function init(): Promise<void> {
   });
 
   chrome.runtime.onMessage.addListener(onMessage);
+
+  if (!isSearchPage(url)) return;
+
+  const params = new URL(url).searchParams;
+  reanalyzeId = params.get('kdp_reanalyze');
+
+  syncFocusMode(state.uiMode);
   await runAnalysis();
   observeResults();
 }
@@ -90,8 +91,15 @@ async function reload(): Promise<void> {
     teardown();
     return;
   }
-  syncFocusMode(state.uiMode);
+
   void syncAutocompletePanel(detectMarketplace(location.href));
+
+  if (!isSearchPage(location.href)) {
+    syncFocusMode('research');
+    return;
+  }
+
+  syncFocusMode(state.uiMode);
   await runAnalysis();
 }
 

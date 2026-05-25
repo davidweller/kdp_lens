@@ -86,12 +86,15 @@ function installChromeMock(): { sendMessage: ReturnType<typeof vi.fn> } {
   return { sendMessage };
 }
 
-async function loadContentScript(url: string): Promise<{ sendMessage: ReturnType<typeof vi.fn> }> {
+async function loadContentScript(
+  url: string,
+  isSearch = true,
+): Promise<{ sendMessage: ReturnType<typeof vi.fn> }> {
   vi.resetModules();
   const chromeMock = installChromeMock();
   document.body.innerHTML = '<div data-component-type="s-search-results"></div>';
   marketplaceMocks.normalizeAmazonUrl.mockReturnValue(url);
-  marketplaceMocks.isSearchPage.mockReturnValue(true);
+  marketplaceMocks.isSearchPage.mockReturnValue(isSearch);
   marketplaceMocks.detectMarketplace.mockReturnValue('uk');
   marketplaceMocks.getKeywordFromUrl.mockReturnValue('cozy mystery');
   marketplaceMocks.resolveMarketplacePreference.mockReturnValue('uk');
@@ -110,6 +113,23 @@ describe('content script release error handling', () => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
+  });
+
+  it('initializes autocomplete on non-search Amazon pages without running analysis', async () => {
+    const chromeMock = await loadContentScript('https://www.amazon.co.uk/', false);
+
+    await vi.waitFor(() => {
+      expect(autocompleteMocks.initAutocompletePanel).toHaveBeenCalledWith(
+        'uk',
+        'fiction',
+        defaultState,
+        false,
+      );
+    });
+    expect(focusModeMocks.syncFocusMode).not.toHaveBeenCalled();
+    expect(amazonParserMocks.parseSearchResults).not.toHaveBeenCalled();
+    expect(panelMocks.showParseError).not.toHaveBeenCalled();
+    expect(chromeMock.sendMessage).not.toHaveBeenCalled();
   });
 
   it('shows the parse error banner without sending debug telemetry', async () => {

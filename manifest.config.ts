@@ -23,10 +23,8 @@ export default defineManifest({
   content_scripts: [
     {
       matches: [
-        'https://www.amazon.co.uk/s*',
-        'https://www.amazon.co.uk/*/dp/*',
-        'https://www.amazon.com/s*',
-        'https://www.amazon.com/*/dp/*',
+        'https://www.amazon.co.uk/*',
+        'https://www.amazon.com/*',
       ],
       js: ['src/content/content-script.ts'],
       css: ['src/content/content.css'],
