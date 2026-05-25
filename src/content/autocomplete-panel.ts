@@ -8,6 +8,14 @@ import {
 import type { BookType, ExtensionState, Marketplace, SavedKeyword } from '@/lib/types';
 
 const PANEL_ID = 'kdp-autocomplete-panel';
+let autocompleteController: AbortController | null = null;
+
+export function teardownAutocompletePanel(): void {
+  autocompleteController?.abort();
+  autocompleteController = null;
+  removePanel();
+  document.querySelector('.kdp-ac-context-menu')?.remove();
+}
 
 export async function initAutocompletePanel(
   marketplace: Marketplace,
@@ -15,10 +23,13 @@ export async function initAutocompletePanel(
   _state: ExtensionState,
   focusTheme: boolean,
 ): Promise<void> {
+  teardownAutocompletePanel();
   const searchInput =
     document.querySelector('#twotabsearchtextbox') as HTMLInputElement | null;
   if (!searchInput) return;
 
+  autocompleteController = new AbortController();
+  const { signal } = autocompleteController;
   let panel: HTMLDivElement | null = null;
 
   const showPanel = async () => {
@@ -32,23 +43,35 @@ export async function initAutocompletePanel(
     setupDrag(panel);
   };
 
-  searchInput.addEventListener('focus', () => {
-    void showPanel();
-  });
+  searchInput.addEventListener(
+    'focus',
+    () => {
+      void showPanel();
+    },
+    { signal },
+  );
 
-  searchInput.addEventListener('input', debounce(() => {
-    void showPanel();
-  }, 300));
+  searchInput.addEventListener(
+    'input',
+    debounce(() => {
+      void showPanel();
+    }, 300),
+    { signal },
+  );
 
-  document.addEventListener('click', (e) => {
-    if (
-      panel &&
-      !panel.contains(e.target as Node) &&
-      e.target !== searchInput
-    ) {
-      removePanel();
-    }
-  });
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (
+        panel &&
+        !panel.contains(e.target as Node) &&
+        e.target !== searchInput
+      ) {
+        removePanel();
+      }
+    },
+    { signal },
+  );
 }
 
 function removePanel(): void {

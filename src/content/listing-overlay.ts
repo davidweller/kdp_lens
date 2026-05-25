@@ -41,7 +41,7 @@ export function renderListingOverlay(
     fields.push(
       fieldEl(
         'Reviews',
-        book.reviewCount !== null ? String(book.reviewCount) : '—',
+        book.reviewCount !== null ? book.reviewCount.toLocaleString() : '—',
         reviewColor(book.reviewCount, thresholds),
       ),
     );

@@ -10,17 +10,43 @@ function parseBsrNumber(raw: string): number | null {
 const BOOK_RANK_CATEGORIES =
   'Books|Kindle Store|Kindle eBooks|Audible Books & Originals';
 
+function stripHtmlForRank(html: string): string {
+  return html
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) =>
+      String.fromCharCode(parseInt(n, 16)),
+    )
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function parseBsrFromProductHtml(html: string): number | null {
+  const text = stripHtmlForRank(html);
   const patterns = [
-    // Current Amazon UK/US (2025+): "Best Sellers Rank: 311 in Books" (no #)
+    // Current Amazon UK/US: "Best Sellers Rank: 311 in Books" (with or without #)
     new RegExp(
-      `Best Sellers Rank\\s*:?\\s*(?:<\\/span>)?\\s*([\\d,]+)\\s+in\\s+(?:${BOOK_RANK_CATEGORIES})`,
+      `Best Sellers Rank\\s*:?\\s*#?([\\d,]+)\\s+in\\s+(?:${BOOK_RANK_CATEGORIES})`,
       'i',
     ),
     new RegExp(
-      `Amazon Best Sellers Rank\\s*:?\\s*(?:<\\/span>)?\\s*([\\d,]+)\\s+in\\s+(?:${BOOK_RANK_CATEGORIES})`,
+      `Amazon Best Sellers Rank\\s*:?\\s*#?([\\d,]+)\\s+in\\s+(?:${BOOK_RANK_CATEGORIES})`,
       'i',
     ),
+  ];
+  for (const p of patterns) {
+    const m = text.match(p);
+    if (m) {
+      const n = parseBsrNumber(m[1]);
+      if (n !== null) return n;
+    }
+  }
+
+  const htmlPatterns = [
     // Legacy format with hash
     /Best Sellers Rank[^#]*#([\d,]+)/i,
     /Amazon Best Sellers Rank[^#]*#([\d,]+)/i,
@@ -28,10 +54,9 @@ export function parseBsrFromProductHtml(html: string): number | null {
     new RegExp(`#([\\d,]+)\\s+in\\s+(?:${BOOK_RANK_CATEGORIES})`, 'i'),
     /"bestSellersRank"\s*:\s*"?#?([\d,]+)/i,
     /"salesRank"\s*:\s*"?([\d,]+)/i,
-    /"rank"\s*:\s*"?([\d,]+)/i,
     /store-rank[^>]*>[\s\S]*?#([\d,]+)/i,
   ];
-  for (const p of patterns) {
+  for (const p of htmlPatterns) {
     const m = html.match(p);
     if (m) {
       const n = parseBsrNumber(m[1]);
@@ -78,6 +103,14 @@ function cleanText(value: string): string {
     .trim();
 }
 
+function cleanPublisherValue(value: string): string | null {
+  const publisher = value
+    .replace(/^\s*Publisher\s*:?\s*/i, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .trim();
+  return publisher.length > 0 ? publisher : null;
+}
+
 function classifyPublisher(publisher: string | null): PublisherType {
   if (!publisher) return 'unknown';
   const lower = publisher.toLowerCase();
@@ -98,7 +131,23 @@ function parsePublisherFromProductHtml(html: string): string | null {
     /<th[^>]*>\s*Publisher\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/i,
   );
   if (tableMatch) {
-    const publisher = cleanText(tableMatch[1]).replace(/\s*\([^)]*\)\s*$/, '');
+    const publisher = cleanPublisherValue(cleanText(tableMatch[1]));
+    if (publisher) return publisher;
+  }
+
+  const bulletItemMatch = html.match(
+    /<li[^>]*>[\s\S]{0,500}?Publisher[\s\S]{0,500}?<\/li>/i,
+  );
+  if (bulletItemMatch) {
+    const publisher = cleanPublisherValue(cleanText(bulletItemMatch[0]));
+    if (publisher) return publisher;
+  }
+
+  const siblingSpanMatch = html.match(
+    /<span[^>]*>\s*Publisher(?:\s|&nbsp;|&rlm;|&#x200f;|[\u200f\u200e])*:?[\s\S]*?<\/span>\s*<span[^>]*>([\s\S]*?)<\/span>/i,
+  );
+  if (siblingSpanMatch) {
+    const publisher = cleanPublisherValue(cleanText(siblingSpanMatch[1]));
     if (publisher) return publisher;
   }
 
@@ -106,7 +155,7 @@ function parsePublisherFromProductHtml(html: string): string | null {
     /<span[^>]*>\s*Publisher(?:\s|&nbsp;|&rlm;|&#x200f;|[\u200f\u200e])*:?[\s\S]*?<\/span>\s*([^<]+)/i,
   );
   if (bulletMatch) {
-    const publisher = cleanText(bulletMatch[1]).replace(/\s*\([^)]*\)\s*$/, '');
+    const publisher = cleanPublisherValue(cleanText(bulletMatch[1]));
     if (publisher) return publisher;
   }
 

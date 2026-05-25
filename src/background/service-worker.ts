@@ -3,7 +3,6 @@ import {
   getCachedBsrEntry,
   getExtensionState,
   getUserSettings,
-  logParseFailure,
   setCachedBsr,
   setExtensionState,
 } from '@/lib/storage';
@@ -20,7 +19,6 @@ const queue: FetchJob[] = [];
 let processing = false;
 
 chrome.runtime.onInstalled.addListener(async () => {
-  console.log('[KDP Research] Extension installed');
   const settings = await getUserSettings();
   if (settings.focusModeByDefault) {
     const state = await getExtensionState();
@@ -67,9 +65,7 @@ async function processQueue(): Promise<void> {
         });
       }
       await broadcastBsr(job.asin, bsr, false, details);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      await logParseFailure(`BSR fetch ${job.asin}`, msg);
+    } catch {
       await broadcastBsr(job.asin, null, false);
     }
     await sleep(settings.fetchDelayMs);
@@ -116,15 +112,7 @@ chrome.runtime.onMessage.addListener(
         productUrl: message.productUrl,
         marketplace: message.marketplace,
       });
-      void processQueue().catch((err) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        void logParseFailure('BSR queue', msg);
-      });
-      sendResponse({ ok: true });
-      return true;
-    }
-    if (message.type === 'PARSE_FAILURE') {
-      void logParseFailure(message.context, message.error);
+      void processQueue().catch(() => undefined);
       sendResponse({ ok: true });
       return true;
     }

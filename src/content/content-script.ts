@@ -10,6 +10,7 @@ import {
   getKeywordFromUrl,
   isSearchPage,
   normalizeAmazonUrl,
+  resolveMarketplacePreference,
 } from '@/lib/marketplaces';
 import {
   getExtensionState,
@@ -22,6 +23,7 @@ import type {
   BookResult,
   ExtensionState,
   KeywordAnalysis,
+  Marketplace,
   MessageType,
   SavedKeyword,
   UserSettings,
@@ -34,7 +36,7 @@ import {
   showToast,
 } from './keyword-analysis-panel';
 import { syncFocusMode } from './focus-mode';
-import { initAutocompletePanel } from './autocomplete-panel';
+import { initAutocompletePanel, teardownAutocompletePanel } from './autocomplete-panel';
 import { debounce } from '@/lib/dom-utils';
 
 let books: BookResult[] = [];
@@ -63,7 +65,7 @@ async function init(): Promise<void> {
   reanalyzeId = params.get('kdp_reanalyze');
 
   syncFocusMode(state.uiMode);
-  void initAutocompletePanel(marketplace, state.bookType, state, state.uiMode === 'focus');
+  void syncAutocompletePanel(marketplace);
 
   subscribeStorage((changes) => {
     if (changes.extensionState) {
@@ -87,15 +89,37 @@ async function reload(): Promise<void> {
     return;
   }
   syncFocusMode(state.uiMode);
+  void syncAutocompletePanel(detectMarketplace(location.href));
   await runAnalysis();
 }
 
 function teardown(): void {
   removeAnalysisPanel();
   document.querySelectorAll('.kdp-overlay').forEach((el) => el.remove());
-  document.body.classList.remove('kdp-focus-mode');
+  teardownAutocompletePanel();
+  syncFocusMode('research');
   pendingBsrAsins.clear();
   bsrPending = 0;
+}
+
+async function syncAutocompletePanel(
+  pageMarketplace: Marketplace | null,
+): Promise<void> {
+  if (!pageMarketplace) {
+    teardownAutocompletePanel();
+    return;
+  }
+
+  const marketplace = resolveMarketplacePreference(
+    pageMarketplace,
+    settings.defaultMarketplace,
+  );
+  await initAutocompletePanel(
+    marketplace,
+    state.bookType,
+    state,
+    state.uiMode === 'focus',
+  );
 }
 
 async function runAnalysis(): Promise<void> {
@@ -155,12 +179,7 @@ async function runAnalysis(): Promise<void> {
         resultCount,
       );
     }
-  } catch (err) {
-    chrome.runtime.sendMessage({
-      type: 'PARSE_FAILURE',
-      context: 'search parse',
-      error: err instanceof Error ? err.message : String(err),
-    } satisfies MessageType);
+  } catch {
     if (reanalyzeId) {
       showToast('Re-analysis failed. Try again.');
     } else {
@@ -171,7 +190,7 @@ async function runAnalysis(): Promise<void> {
 
 function updatePartialAnalysis(
   keyword: string,
-  marketplace: import('@/lib/types').Marketplace,
+  marketplace: Marketplace,
   titleMatchCount: number,
   titleSample: number,
   resultCount: number,
@@ -197,7 +216,7 @@ function updatePartialAnalysis(
 
 function finalizeAnalysis(
   keyword: string,
-  marketplace: import('@/lib/types').Marketplace,
+  marketplace: Marketplace,
   titleMatchCount: number,
   titleSample: number,
   resultCount: number,

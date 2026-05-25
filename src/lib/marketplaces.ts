@@ -49,6 +49,13 @@ export function detectMarketplace(url: string): Marketplace | null {
   return null;
 }
 
+export function resolveMarketplacePreference(
+  currentMarketplace: Marketplace,
+  defaultMarketplace: Marketplace | 'auto',
+): Marketplace {
+  return defaultMarketplace === 'auto' ? currentMarketplace : defaultMarketplace;
+}
+
 export function isSearchPage(url: string): boolean {
   try {
     const parsed = new URL(normalizeAmazonUrl(url));

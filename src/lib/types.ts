@@ -170,6 +170,5 @@ export type MessageType =
       publisherType?: PublisherType;
       categories?: string[];
     }
-  | { type: 'PARSE_FAILURE'; context: string; error: string }
   | { type: 'GET_STATE' }
   | { type: 'REANALYZE_COMPLETE'; savedId: string; success: boolean; oldScore?: number; newScore?: number };

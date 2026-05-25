@@ -6,10 +6,16 @@ import manifest from './manifest.config';
 
 export default defineConfig({
   plugins: [react(), crx({ manifest })],
+  server: {
+    cors: true,
+    strictPort: true,
+    port: 5173,
+  },
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },
   build: {
+    modulePreload: false,
     rollupOptions: {
       input: {
         popup: 'src/popup/popup.html',

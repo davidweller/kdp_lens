@@ -1,4 +1,13 @@
-import type { BookType, ScoringWeights, ThresholdSet, UserSettings } from './types';
+import { DEFAULT_FIELD_VISIBILITY } from './types';
+import type {
+  BookType,
+  ExtensionState,
+  ScoringWeights,
+  ThresholdSet,
+  UserSettings,
+} from './types';
+
+export const BOOK_TYPES: BookType[] = ['fiction', 'non-fiction', 'low-content'];
 
 export const BOOK_TYPE_DEFAULTS: Record<BookType, ThresholdSet> = {
   fiction: {
@@ -69,32 +78,79 @@ export const SCORING_WEIGHT_DEFAULTS: Record<BookType, ScoringWeights> = {
   },
 };
 
+export function mergeThresholdSettings(
+  overrides?: Partial<Record<BookType, Partial<ThresholdSet>>> | null,
+): Record<BookType, ThresholdSet> {
+  return BOOK_TYPES.reduce(
+    (acc, bookType) => {
+      acc[bookType] = {
+        ...BOOK_TYPE_DEFAULTS[bookType],
+        ...(overrides?.[bookType] ?? {}),
+      };
+      return acc;
+    },
+    {} as Record<BookType, ThresholdSet>,
+  );
+}
+
+export function mergeScoringWeightSettings(
+  overrides?: Partial<Record<BookType, Partial<ScoringWeights>>> | null,
+): Record<BookType, ScoringWeights> {
+  return BOOK_TYPES.reduce(
+    (acc, bookType) => {
+      acc[bookType] = {
+        ...SCORING_WEIGHT_DEFAULTS[bookType],
+        ...(overrides?.[bookType] ?? {}),
+      };
+      return acc;
+    },
+    {} as Record<BookType, ScoringWeights>,
+  );
+}
+
 export function getThresholdSet(
   bookType: BookType,
   settings?: UserSettings | null,
 ): ThresholdSet {
-  return settings?.thresholds[bookType] ?? BOOK_TYPE_DEFAULTS[bookType];
+  return {
+    ...BOOK_TYPE_DEFAULTS[bookType],
+    ...(settings?.thresholds?.[bookType] ?? {}),
+  };
 }
 
 export function getWeights(
   bookType: BookType,
   settings?: UserSettings | null,
 ): ScoringWeights {
-  return settings?.scoringWeights[bookType] ?? SCORING_WEIGHT_DEFAULTS[bookType];
+  return {
+    ...SCORING_WEIGHT_DEFAULTS[bookType],
+    ...(settings?.scoringWeights?.[bookType] ?? {}),
+  };
 }
 
 export function getDefaultUserSettings(): UserSettings {
   return {
     defaultMode: 'fiction',
     defaultMarketplace: 'auto',
-    thresholds: { ...BOOK_TYPE_DEFAULTS },
-    scoringWeights: { ...SCORING_WEIGHT_DEFAULTS },
+    thresholds: mergeThresholdSettings(),
+    scoringWeights: mergeScoringWeightSettings(),
     royaltyAssumption: 0.7,
     includeKuPageReads: false,
     focusModeByDefault: false,
     bsrSampleSize: 5,
     fetchDelayMs: 800,
     fieldVisibility: {},
+  };
+}
+
+export function getDefaultExtensionState(
+  settings: UserSettings = getDefaultUserSettings(),
+): ExtensionState {
+  return {
+    enabled: true,
+    uiMode: settings.focusModeByDefault ? 'focus' : 'research',
+    bookType: settings.defaultMode,
+    fieldVisibility: { ...DEFAULT_FIELD_VISIBILITY },
   };
 }
 

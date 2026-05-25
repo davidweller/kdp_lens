@@ -36,7 +36,7 @@ function textOf(el: Element | null, selectors: string[]): string | null {
   return null;
 }
 
-function parsePrice(text: string | null, marketplace: Marketplace): number | null {
+function parsePrice(text: string | null): number | null {
   if (!text) return null;
   const match = text.replace(/,/g, '').match(/[\d.]+/);
   if (!match) return null;
@@ -44,9 +44,50 @@ function parsePrice(text: string | null, marketplace: Marketplace): number | nul
   return Number.isFinite(n) ? n : null;
 }
 
+function parsePriceCandidates(el: Element): number | null {
+  const candidates = [
+    ...Array.from(el.querySelectorAll('.a-price .a-offscreen')).map(
+      (node) => node.textContent?.trim() ?? '',
+    ),
+    ...Array.from(el.querySelectorAll('.a-color-price')).map(
+      (node) => node.textContent?.trim() ?? '',
+    ),
+    ...Array.from(el.querySelectorAll('.a-price')).map((node) => {
+      const whole = (node.querySelector('.a-price-whole')?.textContent ?? '')
+        .replace(/[^\d]/g, '');
+      const fraction = (node.querySelector('.a-price-fraction')?.textContent ?? '')
+        .replace(/[^\d]/g, '');
+      return whole ? `${whole}.${fraction || '00'}` : '';
+    }),
+  ]
+    .map((text) => parsePrice(text))
+    .filter((price): price is number => price !== null);
+
+  if (candidates.length === 0) return null;
+  return candidates.find((price) => price > 0) ?? candidates[0];
+}
+
 function parseReviewCount(text: string | null): number | null {
   if (!text) return null;
-  const match = text.replace(/,/g, '').match(/([\d,]+)/);
+  const normalized = text
+    .replace(/\u00a0/g, ' ')
+    .replace(/[()]/g, ' ')
+    .trim();
+  if (/out of\s+5|stars?/i.test(normalized)) return null;
+
+  const compact = normalized.match(/(\d+(?:[.,]\d+)?)\s*([kKmM])\b/);
+  if (compact) {
+    const raw = compact[1];
+    const decimal = raw.includes('.') || /,\d{1,2}$/.test(raw);
+    const amount = parseFloat(
+      decimal ? raw.replace(',', '.') : raw.replace(/,/g, ''),
+    );
+    if (!Number.isFinite(amount)) return null;
+    const multiplier = compact[2].toLowerCase() === 'm' ? 1_000_000 : 1_000;
+    return Math.round(amount * multiplier);
+  }
+
+  const match = normalized.match(/(\d[\d,]*)/);
   if (!match) return null;
   const n = parseInt(match[1].replace(/,/g, ''), 10);
   return Number.isFinite(n) ? n : null;
@@ -54,8 +95,96 @@ function parseReviewCount(text: string | null): number | null {
 
 function parsePublicationDate(text: string | null): string | null {
   if (!text) return null;
+  if (!/\b(?:\d{4}|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\b/i.test(text)) {
+    return null;
+  }
   const parsed = chrono.parseDate(text);
   if (parsed) return parsed.toISOString().slice(0, 10);
+  return null;
+}
+
+function textCandidates(el: Element, selectors: string[]): string[] {
+  const values: string[] = [];
+  for (const sel of selectors) {
+    try {
+      el.querySelectorAll(sel).forEach((node) => {
+        const text = node.textContent?.trim();
+        if (text) values.push(text);
+      });
+    } catch {
+      /* invalid selector */
+    }
+  }
+  return values;
+}
+
+function parsePublicationDateFromResult(el: Element): string | null {
+  const candidates = textCandidates(el, [
+    '.a-text-caps',
+    '.a-row.a-size-base.a-color-secondary span',
+    'span.a-size-base.a-color-secondary',
+  ]);
+  for (const candidate of candidates) {
+    const date = parsePublicationDate(candidate);
+    if (date) return date;
+  }
+  return null;
+}
+
+function parseStarRatingFromResult(el: Element): number | null {
+  const labels = Array.from(el.querySelectorAll('[aria-label]'))
+    .map((node) => node.getAttribute('aria-label') ?? '')
+    .filter(Boolean);
+  for (const label of labels) {
+    const match = label.match(/(\d+(?:\.\d+)?)\s+out of\s+5/i);
+    if (!match) continue;
+    const rating = parseFloat(match[1]);
+    if (Number.isFinite(rating)) return rating;
+  }
+  return null;
+}
+
+function normalizeAuthor(text: string): string {
+  return text
+    .replace(/^by\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function addReviewCandidate(candidates: string[], value: string | null | undefined): void {
+  const text = value?.trim();
+  if (text) candidates.push(text);
+}
+
+function parseReviewCountFromResult(el: Element): number | null {
+  const candidates: string[] = [];
+  const reviewLinks = Array.from(
+    el.querySelectorAll('a[href*="#customerReviews"], a[href*="/product-reviews/"]'),
+  );
+
+  for (const link of reviewLinks) {
+    addReviewCandidate(candidates, link.textContent);
+    addReviewCandidate(candidates, link.getAttribute('aria-label'));
+    addReviewCandidate(candidates, link.parentElement?.getAttribute('aria-label'));
+    link
+      .querySelectorAll('[aria-label]')
+      .forEach((node) => addReviewCandidate(candidates, node.getAttribute('aria-label')));
+  }
+
+  Array.from(el.querySelectorAll('[aria-label]'))
+    .map((node) => node.getAttribute('aria-label'))
+    .filter((label): label is string => Boolean(label))
+    .filter((label) => /ratings?|customer reviews?/i.test(label))
+    .forEach((label) => addReviewCandidate(candidates, label));
+
+  Array.from(el.querySelectorAll('.a-size-base.s-underline-text')).forEach((node) =>
+    addReviewCandidate(candidates, node.textContent),
+  );
+
+  for (const candidate of candidates) {
+    const count = parseReviewCount(candidate);
+    if (count !== null) return count;
+  }
   return null;
 }
 
@@ -103,7 +232,7 @@ function extractAsin(el: Element): string | null {
   const asin =
     el.getAttribute('data-asin') ??
     el.querySelector('[data-asin]')?.getAttribute('data-asin');
-  if (asin && asin.length >= 10 && asin !== 'undefined') return asin;
+  if (asin && /^[A-Z0-9]{10}$/i.test(asin)) return asin;
   const href = el.querySelector('a[href*="/dp/"]')?.getAttribute('href');
   if (href) {
     const m = href.match(/\/dp\/([A-Z0-9]{10})/i);
@@ -130,35 +259,12 @@ function parseResultElement(
         '[data-cy="title-recipe"] span',
       ]) ?? '';
 
-    const author =
+    const author = normalizeAuthor(
       textOf(el, [
         '.a-row.a-size-base.a-color-secondary .a-size-base',
         '.a-color-secondary .a-size-base',
-      ]) ?? '';
-
-    const priceText = textOf(el, [
-      '.a-price .a-offscreen',
-      '.a-price-whole',
-      '.a-color-price',
-    ]);
-
-    const reviewText = textOf(el, [
-      'span[aria-label*="stars"] + span',
-      'a[href*="#customerReviews"] span',
-      '.a-size-base.s-underline-text',
-    ]);
-
-    const ratingText = textOf(el, ['span[aria-label*="out of"]']);
-    let starRating: number | null = null;
-    if (ratingText) {
-      const rm = ratingText.match(/([\d.]+)/);
-      if (rm) starRating = parseFloat(rm[1]);
-    }
-
-    const dateText = textOf(el, [
-      '.a-text-caps',
-      'span.a-size-base.a-color-secondary',
-    ]);
+      ]) ?? '',
+    );
 
     const cfg = MARKETPLACES[marketplace];
     const productUrl = `${cfg.searchBase}/dp/${asin}`;
@@ -169,11 +275,11 @@ function parseResultElement(
       asin,
       searchPosition: position,
       bsr: null,
-      reviewCount: parseReviewCount(reviewText),
-      starRating,
-      price: parsePrice(priceText, marketplace),
+      reviewCount: parseReviewCountFromResult(el),
+      starRating: parseStarRatingFromResult(el),
+      price: parsePriceCandidates(el),
       currency: cfg.currency,
-      publicationDate: parsePublicationDate(dateText),
+      publicationDate: parsePublicationDateFromResult(el),
       publisher: null,
       publisherType: 'unknown',
       categories: [],
@@ -192,10 +298,9 @@ export function parseSearchResults(
   marketplace: Marketplace,
   keyword: string,
 ): BookResult[] {
-  const nodes = queryAll(doc, RESULT_SELECTORS).filter((el) => {
-    const asin = el.getAttribute('data-asin');
-    return asin && asin.length >= 10 && asin !== 'undefined';
-  });
+  const nodes = queryAll(doc, RESULT_SELECTORS).filter(
+    (el) => extractAsin(el) !== null,
+  );
 
   const results: BookResult[] = [];
   let pos = 0;

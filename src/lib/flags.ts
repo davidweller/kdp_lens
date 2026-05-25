@@ -40,9 +40,18 @@ export function generateFlags(input: FlagInput): Flag[] {
   const top10 = input.bookResults.slice(0, 10);
   const below = booksBelowBsr(bsrSample, thresholds.targetBsr);
   const revThreshold = getRevenueThreshold(input.marketplace, thresholds);
+  const hasBsrData = bsrSample.some((b) => b.bsr !== null);
 
   // Demand
-  if (below >= thresholds.idealBooksBelowTargetBsr) {
+  if (!hasBsrData) {
+    flags.push({
+      id: 'limited-bsr-data',
+      label: 'Limited BSR Data',
+      tone: 'warning',
+      tooltip:
+        'Best Sellers Rank could not be read for the sampled titles yet, so demand and recency signals are lower confidence.',
+    });
+  } else if (below >= thresholds.idealBooksBelowTargetBsr) {
     flags.push({
       id: 'strong-demand',
       label: 'Strong Demand',
@@ -69,7 +78,9 @@ export function generateFlags(input: FlagInput): Flag[] {
   const selling = bsrSample.filter(
     (b) => b.bsr !== null && b.bsr < thresholds.targetBsr,
   );
-  if (selling.length >= 4) {
+  if (!hasBsrData) {
+    // Covered by Limited BSR Data.
+  } else if (selling.length >= 4) {
     flags.push({
       id: 'low-competition',
       label: 'Low Competition',
@@ -103,6 +114,7 @@ export function generateFlags(input: FlagInput): Flag[] {
   const medReviews = median(reviewCounts) ?? 0;
   if (top1?.reviewCount !== null && top1?.reviewCount !== undefined) {
     const r1 = top1.reviewCount;
+    const r1Label = r1.toLocaleString();
     if (
       r1 >= thresholds.reviewCountMin &&
       r1 <= thresholds.reviewCountMax &&
@@ -112,21 +124,21 @@ export function generateFlags(input: FlagInput): Flag[] {
         id: 'manageable-review-wall',
         label: 'Manageable Review Wall',
         tone: 'positive',
-        tooltip: `#1 book has ${r1} reviews - within the ${thresholds.reviewCountMin}-${thresholds.reviewCountMax} target range for ${modeLabel}.`,
+        tooltip: `#1 book has ${r1Label} reviews - within the ${thresholds.reviewCountMin.toLocaleString()}-${thresholds.reviewCountMax.toLocaleString()} target range for ${modeLabel}.`,
       });
     } else if (r1 > thresholds.reviewCountMax) {
       flags.push({
         id: 'high-review-wall',
         label: 'High Review Wall',
         tone: 'warning',
-        tooltip: `Median reviews across top results is ${Math.round(medReviews)}. New books need significant social proof to compete.`,
+        tooltip: `Median reviews across top results is ${Math.round(medReviews).toLocaleString()}. New books need significant social proof to compete.`,
       });
     } else if (r1 < thresholds.reviewCountMin) {
       flags.push({
         id: 'unproven-review',
         label: 'Unproven Review Signal',
         tone: 'warning',
-        tooltip: `#1 book has only ${r1} reviews. Demand may be too weak or the niche may be underdeveloped.`,
+        tooltip: `#1 book has only ${r1Label} reviews. Demand may be too weak or the niche may be underdeveloped.`,
       });
     }
   }
@@ -160,7 +172,9 @@ export function generateFlags(input: FlagInput): Flag[] {
       b.bsr < thresholds.recentWinnerBsrThreshold
     );
   });
-  if (recentWinners.length >= 2) {
+  if (!hasBsrData) {
+    // Covered by Limited BSR Data.
+  } else if (recentWinners.length >= 2) {
     flags.push({
       id: 'new-niche',
       label: 'New Niche',
@@ -186,7 +200,9 @@ export function generateFlags(input: FlagInput): Flag[] {
 
   // Sustained sellers
   const sustained = bsrSample.filter((b) => isSustainedSeller(b, thresholds));
-  if (sustained.length > 0) {
+  if (!hasBsrData) {
+    // Covered by Limited BSR Data.
+  } else if (sustained.length > 0) {
     flags.push({
       id: 'sustained-sellers',
       label: 'Sustained Sellers Present',

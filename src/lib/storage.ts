@@ -1,4 +1,9 @@
-import { getDefaultUserSettings } from './modes';
+import {
+  getDefaultExtensionState,
+  getDefaultUserSettings,
+  mergeScoringWeightSettings,
+  mergeThresholdSettings,
+} from './modes';
 import type {
   AutocompletePanelPosition,
   BsrCacheEntry,
@@ -15,22 +20,16 @@ const KEYS = {
   savedKeywords: 'savedKeywords',
   bsrCache: 'bsrCache',
   autocompletePosition: 'autocompletePosition',
-  parseFailures: 'parseFailures',
 } as const;
-
-const DEFAULT_EXTENSION_STATE: ExtensionState = {
-  enabled: true,
-  uiMode: 'research',
-  bookType: 'fiction',
-  fieldVisibility: { ...DEFAULT_FIELD_VISIBILITY },
-};
 
 export async function getExtensionState(): Promise<ExtensionState> {
   const result = await chrome.storage.local.get(KEYS.extensionState);
-  const stored = result[KEYS.extensionState] as ExtensionState | undefined;
-  if (!stored) return { ...DEFAULT_EXTENSION_STATE };
+  const settings = await getUserSettings();
+  const defaults = getDefaultExtensionState(settings);
+  const stored = result[KEYS.extensionState] as Partial<ExtensionState> | undefined;
+  if (!stored) return defaults;
   return {
-    ...DEFAULT_EXTENSION_STATE,
+    ...defaults,
     ...stored,
     fieldVisibility: {
       ...DEFAULT_FIELD_VISIBILITY,
@@ -54,13 +53,13 @@ export async function setExtensionState(
 export async function getUserSettings(): Promise<UserSettings> {
   const result = await chrome.storage.local.get(KEYS.userSettings);
   const defaults = getDefaultUserSettings();
-  const stored = result[KEYS.userSettings] as UserSettings | undefined;
+  const stored = result[KEYS.userSettings] as Partial<UserSettings> | undefined;
   if (!stored) return defaults;
   return {
     ...defaults,
     ...stored,
-    thresholds: { ...defaults.thresholds, ...stored.thresholds },
-    scoringWeights: { ...defaults.scoringWeights, ...stored.scoringWeights },
+    thresholds: mergeThresholdSettings(stored.thresholds),
+    scoringWeights: mergeScoringWeightSettings(stored.scoringWeights),
     fieldVisibility: { ...defaults.fieldVisibility, ...stored.fieldVisibility },
   };
 }
@@ -69,7 +68,22 @@ export async function setUserSettings(
   partial: Partial<UserSettings>,
 ): Promise<UserSettings> {
   const current = await getUserSettings();
-  const next = { ...current, ...partial };
+  const next: UserSettings = {
+    ...current,
+    ...partial,
+    thresholds: partial.thresholds
+      ? mergeThresholdSettings({ ...current.thresholds, ...partial.thresholds })
+      : current.thresholds,
+    scoringWeights: partial.scoringWeights
+      ? mergeScoringWeightSettings({
+          ...current.scoringWeights,
+          ...partial.scoringWeights,
+        })
+      : current.scoringWeights,
+    fieldVisibility: partial.fieldVisibility
+      ? { ...current.fieldVisibility, ...partial.fieldVisibility }
+      : current.fieldVisibility,
+  };
   await chrome.storage.local.set({ [KEYS.userSettings]: next });
   return next;
 }
@@ -149,13 +163,6 @@ export async function setAutocompletePosition(
   pos: AutocompletePanelPosition,
 ): Promise<void> {
   await chrome.storage.local.set({ [KEYS.autocompletePosition]: pos });
-}
-
-export async function logParseFailure(context: string, error: string): Promise<void> {
-  const result = await chrome.storage.local.get(KEYS.parseFailures);
-  const failures = (result[KEYS.parseFailures] as Array<{ context: string; error: string; at: string }>) ?? [];
-  failures.push({ context, error, at: new Date().toISOString() });
-  await chrome.storage.local.set({ [KEYS.parseFailures]: failures.slice(-50) });
 }
 
 export function subscribeStorage(
