@@ -75,7 +75,17 @@ async function loadContentScript(): Promise<ChromeMock> {
   storageMocks.subscribeStorage.mockReturnValue(() => undefined);
   document.body.innerHTML = `
     <div class="s-desktop-toolbar"><span>1-16 of 331 results for "metal slinger"</span></div>
-    <div data-component-type="s-search-results">${UK_SEARCH_RESULTS_HTML}</div>
+    <div data-component-type="s-search-results">${UK_SEARCH_RESULTS_HTML}
+      <div data-component-type="s-search-result" data-asin="B09THIRD03">
+        <h2><a href="/dp/B09THIRD03"><span>Third Enriched Book</span></a></h2>
+        <div class="a-row a-size-base a-color-secondary">
+          <span class="a-size-base">by Another Writer</span>
+          <span class="a-size-base a-color-secondary">2 Feb. 2024</span>
+        </div>
+        <a href="#customerReviews" aria-label="432 ratings"><span>432 ratings</span></a>
+        <span class="a-price"><span class="a-offscreen">&pound;4.99</span></span>
+      </div>
+    </div>
   `;
   marketplaceMocks.normalizeAmazonUrl.mockReturnValue(
     'https://www.amazon.co.uk/s?k=metal+slinger',
@@ -102,7 +112,7 @@ describe('content script data flow', () => {
       expect(storageMocks.getExtensionState).toHaveBeenCalled();
     });
     await vi.waitFor(() => {
-      expect(chromeMock.sendMessage).toHaveBeenCalledTimes(2);
+      expect(chromeMock.sendMessage).toHaveBeenCalledTimes(3);
     });
     expect(chromeMock.sendMessage).toHaveBeenNthCalledWith(
       1,
@@ -142,6 +152,20 @@ describe('content script data flow', () => {
     const pageText = document.body.textContent ?? '';
     expect(pageText).toContain('BSR: #12,345');
     expect(pageText).toContain('Reviews: 43,000');
+    chromeMock.messageListener?.({
+      type: 'BSR_RESULT',
+      asin: 'B09THIRD03',
+      bsr: 75_000,
+      fromCache: false,
+      publisher: 'Independently published',
+      publisherType: 'indie',
+      categories: ['Books', 'Adventure'],
+    });
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain('BSR: #75,000');
+    });
+
     expect(pageText).toContain('Est. revenue: £1,677/mo');
     expect(pageText).toContain('Results331');
     expect(pageText).toContain('Median BSR#31,173');

@@ -44,7 +44,9 @@ let analysis: KeywordAnalysis | null = null;
 let state: ExtensionState;
 let settings: UserSettings;
 let bsrPending = 0;
-const pendingBsrAsins = new Set<string>();
+const analysisBsrAsins = new Set<string>();
+const pendingDetailAsins = new Set<string>();
+const completedDetailAsins = new Set<string>();
 let reanalyzeId: string | null = null;
 
 const KDP_ROOT_SELECTOR =
@@ -98,7 +100,9 @@ function teardown(): void {
   document.querySelectorAll('.kdp-overlay').forEach((el) => el.remove());
   teardownAutocompletePanel();
   syncFocusMode('research');
-  pendingBsrAsins.clear();
+  analysisBsrAsins.clear();
+  pendingDetailAsins.clear();
+  completedDetailAsins.clear();
   bsrPending = 0;
 }
 
@@ -146,21 +150,15 @@ async function runAnalysis(): Promise<void> {
 
     renderAllOverlays();
 
-    const sampleSize = settings.bsrSampleSize;
-    const toFetch = books.slice(0, sampleSize);
-    bsrPending = toFetch.filter((b) => b.bsr === null).length;
-
-    for (const book of toFetch) {
-      if (book.bsr === null && !pendingBsrAsins.has(book.asin)) {
-        pendingBsrAsins.add(book.asin);
-        chrome.runtime.sendMessage({
-          type: 'FETCH_BSR',
-          asin: book.asin,
-          productUrl: book.productUrl,
-          marketplace,
-        } satisfies MessageType);
+    const analysisSample = books.slice(0, settings.bsrSampleSize);
+    analysisBsrAsins.clear();
+    for (const book of analysisSample) {
+      if (book.bsr === null && !completedDetailAsins.has(book.asin)) {
+        analysisBsrAsins.add(book.asin);
       }
     }
+    bsrPending = analysisBsrAsins.size;
+    requestBookDetails(books, marketplace);
 
     if (bsrPending === 0) {
       finalizeAnalysis(
@@ -246,8 +244,14 @@ function finalizeAnalysis(
 
 function onMessage(message: MessageType): void {
   if (message.type !== 'BSR_RESULT') return;
+  pendingDetailAsins.delete(message.asin);
+  const wasAnalysisPending = analysisBsrAsins.delete(message.asin);
   const book = books.find((b) => b.asin === message.asin);
-  if (!book) return;
+  if (!book) {
+    if (wasAnalysisPending) updateAnalysisAfterBsrResult();
+    return;
+  }
+  completedDetailAsins.add(message.asin);
 
   book.bsr = message.bsr;
   if (message.publisher !== undefined) {
@@ -282,8 +286,12 @@ function onMessage(message: MessageType): void {
     );
   }
 
-  pendingBsrAsins.delete(message.asin);
-  if (bsrPending > 0) bsrPending--;
+  if (!wasAnalysisPending) return;
+  updateAnalysisAfterBsrResult();
+}
+
+function updateAnalysisAfterBsrResult(): void {
+  bsrPending = analysisBsrAsins.size;
   if (bsrPending <= 0) {
     const keyword = getKeywordFromUrl(location.href);
     const marketplace = detectMarketplace(location.href)!;
@@ -307,6 +315,23 @@ function onMessage(message: MessageType): void {
   }
 }
 
+function requestBookDetails(candidates: BookResult[], marketplace: Marketplace): void {
+  const seen = new Set<string>();
+  for (const book of candidates) {
+    if (seen.has(book.asin)) continue;
+    seen.add(book.asin);
+    if (pendingDetailAsins.has(book.asin) || completedDetailAsins.has(book.asin)) {
+      continue;
+    }
+    pendingDetailAsins.add(book.asin);
+    chrome.runtime.sendMessage({
+      type: 'FETCH_BSR',
+      asin: book.asin,
+      productUrl: book.productUrl,
+      marketplace,
+    } satisfies MessageType);
+  }
+}
 function renderAllOverlays(): void {
   const marketplace = detectMarketplace(location.href)!;
   for (const book of books) {
