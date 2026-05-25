@@ -1,17 +1,19 @@
-import { writeFileSync, mkdirSync } from 'fs';
+import { mkdir } from 'fs/promises';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import sharp from 'sharp';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const source = join(__dirname, '../icon.png');
 const dir = join(__dirname, '../src/assets/icons');
-mkdirSync(dir, { recursive: true });
+const sizes = [16, 48, 128];
 
-// Minimal valid 1x1 green PNG
-const pngBase64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-const buf = Buffer.from(pngBase64, 'base64');
+await mkdir(dir, { recursive: true });
 
-for (const size of [16, 48, 128]) {
-  writeFileSync(join(dir, `icon${size}.png`), buf);
+for (const size of sizes) {
+  await sharp(source)
+    .resize(size, size, { fit: 'cover', position: 'center' })
+    .png()
+    .toFile(join(dir, `icon${size}.png`));
   console.log(`Wrote icon${size}.png`);
 }
