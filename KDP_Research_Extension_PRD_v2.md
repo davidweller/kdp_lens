@@ -1,7 +1,7 @@
 # PRD: KDP Research Chrome Extension
 
 **Working title:** KDP Research Assistant
-**Version:** 2.1 (supersedes v2.0; all open questions resolved)
+**Version:** 2.2 (implementation sync; supersedes v2.1)
 **Target build environment:** Cursor + Manifest V3 + TypeScript
 **Marketplace support at MVP:** Amazon UK and Amazon US (auto-detected from URL)
 
@@ -9,11 +9,11 @@
 
 ## 1. Overview
 
-A Chrome extension that overlays market research signals onto Amazon search result pages, helping KDP authors and publishers evaluate keyword opportunities directly inside Amazon. The tool surfaces data Amazon already exposes (BSR, review count, publication date, publisher, ASIN, categories) alongside derived metrics (estimated revenue, median BSR across the top 10 results, opportunity score out of 100), and combines them into a research dashboard that sits above the search results.
+A Chrome extension that overlays market research signals onto Amazon search result pages, helping KDP authors and publishers evaluate keyword opportunities directly inside Amazon. The tool surfaces data Amazon already exposes (BSR, review count, publication date, publisher, ASIN, categories) alongside derived metrics (estimated revenue, median BSR across the fetched sample, opportunity score out of 100), and combines them into a research dashboard that sits above the search results.
 
 The tool's distinguishing feature is its **Book Type mode toggle** (Fiction / Non-Fiction / Low-Content). Each mode preset reconfigures every scoring threshold so that a coloring-book niche is judged by different rules than a romance niche. All thresholds remain editable in Settings; the mode toggle just changes the defaults.
 
-This PRD builds on v1 (which was fiction-only). The major additions are the mode system, marketplace abstraction, expanded UI specification based on observed reference designs, and a clean Cursor-ready file structure.
+This PRD builds on v1 (which was fiction-only). The major additions are the mode system, marketplace abstraction, expanded UI specification based on observed reference designs, and the implemented Manifest V3 / Vite / TypeScript file structure.
 
 ---
 
@@ -56,7 +56,7 @@ All revenue figures are stored in both GBP and USD; the extension uses the one m
 
 ### 2.4 Mode-specific scoring weight overrides
 
-The default scoring weights (Section 8) can be adjusted per mode. The shipped defaults:
+The default scoring weights (Section 7) can be adjusted per mode. The shipped defaults:
 
 | Scoring factor | Fiction | Non-Fiction | Low-Content |
 |---|---|---|---|
@@ -94,16 +94,19 @@ BSR is per-marketplace. A UK BSR of 50,000 is not equivalent to a US BSR of 50,0
 
 ### 3.4 Future marketplaces
 
-Add by extending the marketplace registry in `marketplaces.ts`:
+Add by widening the `Marketplace` type and extending the marketplace registry in `marketplaces.ts`:
 
 ```typescript
-type Marketplace = {
-  id: 'uk' | 'us' | 'de' | 'ca' | 'au';
+type Marketplace = 'uk' | 'us';
+
+interface MarketplaceConfig {
+  id: Marketplace;
   domain: string;
-  currency: 'GBP' | 'USD' | 'EUR' | 'CAD' | 'AUD';
+  currency: 'GBP' | 'USD';
   currencySymbol: string;
-  bsrToSalesModel: BsrModel;
-};
+  bsrLabel: string;
+  searchBase: string;
+}
 ```
 
 Out of scope for MVP: amazon.de, amazon.ca, amazon.com.au.
@@ -137,7 +140,7 @@ Triggered by clicking the extension icon in the Chrome toolbar.
 2. **Master toggle row.** A pill-style toggle on the left labeled "Enabled" with the toggle itself; on the right, a status badge that reads either "Active here" (green dot) when on an Amazon search page in a supported marketplace, or "Not active" (grey dot) on any other page.
 3. **Mode section.** Section label "MODE" in small caps. Two large square cards side by side:
    - **Research** card. Icon (a checkmark or magnifying glass). Title "Research". Subtitle: "Normal Amazon layout with added KDP signals."
-   - **Focus** card. Icon (an "ad" badge with strikethrough). Title "Focus". Subtitle: "Dark mode that hides clutter and sponsored content."
+   - **Focus** card. Icon (an "ad" badge with strikethrough). Title "Focus". Subtitle: "Light grey view that hides clutter and sponsored content."
    - The selected card has a colored border and filled background; the unselected card is muted.
 4. **Book Type section.** Section label "BOOK TYPE" in small caps. Three pill buttons in a row: `Fiction` | `Non-Fiction` | `Low-Content`. The selected pill is highlighted. A subtle info icon next to the section label opens a tooltip explaining what each mode adjusts.
 5. **Details Shown section.** Section label "DETAILS SHOWN" in small caps. Stacked toggle rows for each overlay element. Order:
@@ -149,9 +152,9 @@ Triggered by clicking the extension icon in the Chrome toolbar.
    - ASIN
    - Review count
    - Estimated revenue per book
-6. **Footer.** Small info row: "Available on search and author pages on amazon.co.uk and amazon.com."
+6. **Footer.** Small info row: "Available on Amazon UK and US search pages. Product pages are used only for BSR fetching."
 
-**Visual style.** Rounded corners (12px on cards, 8px on toggle rows). Generous padding (16-20px on each section). Mode-aware: when Focus mode is active, the popup itself shifts to dark theme.
+**Visual style.** Rounded corners (12px on cards, 8px on toggle rows). Generous padding (16-20px on each section). Mode-aware: when Focus mode is active, the popup itself shifts to a light grey theme.
 
 **Dimensions.** 380px wide, height responsive to content (typically 720-820px).
 
@@ -172,15 +175,16 @@ A wide horizontal card with the following sections from left to right:
    - **Avg Price** - mean price across analyzed results
    - **Opportunity** - the score, rendered as a large number with "/100" subscript. Color-coded: red 0-39, orange 40-59, yellow 60-74, light green 75-84, bright green 85-100.
 3. **Headline summary line.** Centered below the stat row, e.g. "Strong demand · low competition" or "Moderate demand · low competition · top 3 dominate sales". This is a plain-English distillation of the dominant flags. Color-coded: green for favourable, orange for mixed, red for poor.
-4. **Flag chip row.** Below the headline. Each flag is a pill-shaped chip with an info icon. Green pills for positive flags, orange for warning flags, red for negative. Hovering each chip shows a tooltip explaining the flag with the actual numbers from this analysis (see Section 9 for tooltip copy).
+4. **Flag chip row.** Below the headline. Each flag is a pill-shaped chip with an info icon. Green pills for positive flags, orange for warning flags, red for negative. Hovering each chip shows a tooltip explaining the flag with the actual numbers from this analysis (see Section 8 for tooltip copy).
 5. **Action row (right side).** A "Save keyword" button (bookmark icon + text). Subtle, not loud.
 
 **Loading state.** While data is being fetched (e.g. BSR requires product page hits if not in search results), each stat cell shows a skeleton shimmer. Flags appear progressively as data arrives. The subtitle reads "updates as data loads" until complete.
 
 **Data sample sizes.** The panel uses different sample sizes per metric, reflecting what's parseable from search HTML vs what requires individual product page fetches:
 - **First page of search results** (typically 16-25 listings): Title Match
-- **Top 10 listings**: Avg Price, Median Reviews, Indie count
-- **Top 5 listings** (configurable 3-5; requires product page fetch): Median BSR, Avg Revenue, Demand depth, Top-3 revenue, Recent Winner, Sustained Sellers
+- **Top 10 listings from search HTML**: Avg Price, Median Reviews, review wall inputs
+- **Fetched BSR sample** (top 5 by default, configurable 3-5; requires product-page fetch): Median BSR, Avg Revenue, Demand depth, Top-3 revenue, Recent Winner, Sustained Sellers, publisher/category enrichment
+- **Indie accessibility**: calculated across the top 10 using known publisher types; confidence depends on how many product-page details could be fetched or read from cache
 
 **Empty / error state.** If the page doesn't appear to be a book search, the panel doesn't render. If parsing fails, a single-line warning replaces the panel: "Couldn't read this search. Refresh, or report this query to help us improve."
 
@@ -212,20 +216,21 @@ Est. revenue: £1,250/mo  ·  ASIN: B0XXXXXXXX
 
 ### 5.4 Movable autocomplete panel
 
-Activated when the user clicks into the Amazon search box. Displays Amazon's autocomplete suggestions (which the extension intercepts via a request listener or by replicating the same endpoint) in a structured panel.
+Activated when the user clicks into the Amazon search box. Displays Amazon's autocomplete suggestions in a structured panel. The content script requests suggestions from the Manifest V3 service worker, which fetches Amazon's completion endpoint for the current keyword plus controlled prefix variants. This supports direct expansions and inserted-word variants such as "bold and easy animal coloring book" from a seed like "bold and easy coloring book".
 
 **Layout.** A floating card, draggable by its header, with three sections:
 
 1. **Header.** Title: "X suggestions for {keyword}". Close button (X) on the right.
 2. **Expansions section.** Section label "EXPANSIONS". Pill chips for each suggestion, wrapping to multiple lines. Hover state: highlight + cursor change.
-3. **Pre-phrase section.** Section label "PRE-PHRASE". Same pill chip layout.
-4. **Before-and-other section** (optional, if data is available). Same layout.
+3. **Before-and-inserted section.** Section label "BEFORE & INSERTED". Suggestions that contain the seed phrase before another phrase, or preserve the seed words in order with an inserted modifier.
+4. **Other section** (optional, if data is available). Same layout for related suggestions that do not fit the first two groups.
 
 **Behaviour.**
-- Click a chip → open in a new tab. The extension's settings (mode, Focus, toggles) are preserved in the new tab.
+- Click a chip → open the Amazon search in a new tab. The extension's settings (mode, Focus, toggles) are preserved in the new tab and the full analysis runs automatically on the new search page, allowing seed-to-niche chaining.
 - Right-click a chip → context menu with "Save keyword without opening", "Copy keyword", "Open in this tab".
 - The panel position is remembered across sessions.
 - The panel does not block the search results - it floats over the upper-right by default.
+- Suggestion requests are debounced, deduped, and guarded against stale responses so fast typing does not render old suggestions over the current keyword.
 
 ### 5.5 Saved Keywords drawer
 
@@ -241,6 +246,7 @@ Opened from the popup (three-dot menu → "View saved keywords") OR by clicking 
    - **Re-analyze button.** Refresh icon. Opens the saved search URL in a new tab, runs a fresh analysis, and updates the saved record (score, flags, headline summary, `lastAnalysedDate`). A toast confirms completion with the score delta, e.g. "Updated. Score 77 → 82". The original `savedDate` is preserved.
    - **Open button.** External-link icon. Opens the saved Amazon search URL in a new tab without triggering re-analysis.
    - **Delete button.** X icon. Confirms with a small inline prompt before deleting.
+   - **Row click.** Clicking anywhere else on the row opens the saved Amazon search URL in a new tab.
 3. **Footer.**
    - "Clear all" link (with confirmation prompt).
    - "Export CSV" link.
@@ -249,6 +255,8 @@ Opened from the popup (three-dot menu → "View saved keywords") OR by clicking 
 
 **Empty state.** Bookmark icon, message "No saved keywords yet. Run a search and click Save keyword."
 
+**Storage behaviour.** Saves are deduped by normalized keyword + marketplace + book type. Re-saving an analysed keyword refreshes the score, flags, headline summary, URL, and `lastAnalysedDate` while preserving the original `savedDate`, notes, and tags.
+
 ### 5.6 Settings page
 
 Opened from the popup's three-dot menu. Renders as a full options page (Chrome's options UI), not inside the popup.
@@ -256,14 +264,15 @@ Opened from the popup's three-dot menu. Renders as a full options page (Chrome's
 **Sections (vertical):**
 
 1. **Default mode.** Radio buttons: Fiction / Non-Fiction / Low-Content. The mode that loads on each new Amazon search page.
-2. **Default marketplace.** Radio: UK / US / Auto-detect (recommended). If the user pins UK and visits amazon.com, the extension still works but uses USD thresholds.
+2. **Default marketplace.** Radio: UK / US / Auto-detect (recommended). Analysis always uses the marketplace detected from the current Amazon URL; this preference is used for extension-generated search URLs such as autocomplete suggestions.
 3. **Threshold overrides per mode.** Three collapsible cards (one per mode), each showing every threshold from Section 2.3 with an editable input. A "Reset to defaults" button per card.
 4. **Revenue model.** Choose BSR-to-sales table: built-in v1 (default) or upload your own JSON. Future enhancement.
 5. **Royalty assumption.** Slider 35% / 70% (default 70%).
 6. **Kindle Unlimited assumption.** Toggle "Include estimated KU page reads in revenue" (default off for MVP).
-7. **Display preferences.** Toggle "Use Focus mode by default", "Show estimated revenue per book", "Show ASIN", etc.
-8. **Data.** Export all saved keywords (CSV / JSON). Import. Clear all saved keywords.
-9. **About.** Version, link to documentation, link to feedback form.
+7. **Display preferences.** Toggle "Use Focus mode by default". Per-field visibility remains controlled from the popup's Details Shown section.
+8. **BSR fetching.** Configure BSR sample size (3-5 top results) and delay between product-page fetches (500-3000ms).
+9. **Data.** Export saved keywords as CSV or JSON. Import saved keywords from JSON. Clear all saved keywords.
+10. **About.** Version, link to documentation, link to feedback form.
 
 ---
 
@@ -275,19 +284,20 @@ Opened from the popup's three-dot menu. Renders as a full options page (Chrome's
 - Three Book Type modes with full preset configuration
 - In-page Keyword Analysis panel (Section 5.2)
 - Per-listing overlay with togglable fields, all visible by default (Section 5.3)
-- BSR extraction for top 5 results (configurable 3-5) via product page fetch with caching
-- Review count, price, publication date, publisher type, ASIN, categories extraction (top 10 listings, from search HTML)
+- BSR extraction for top 5 results (configurable 3-5) via background product-page fetch queue with caching
+- Review count, price, publication date, and ASIN extraction from top 10 search results
+- Publisher type and category enrichment from product-page details for the fetched BSR sample
 - Estimated monthly revenue per book (BSR-to-sales model)
 - Opportunity score (0-100) with mode-specific weights
 - Plain-English flags with hover tooltips
 - "Strong demand · low competition" headline summary line
-- Movable autocomplete panel (Section 5.4)
-- Focus mode (dark theme, removes sponsored, removes left sidebar); Research mode is the default
-- Save keyword feature with score, URL, mode, marketplace, date
-- Saved Keywords drawer with score circles (Section 5.5)
+- Movable autocomplete panel (Section 5.4), including background-fetched Amazon suggestions, inserted variants, and context-menu save/copy/open actions
+- Focus mode (light grey theme, removes sponsored, removes left sidebar); Research mode is the default
+- Save keyword feature with score, URL, mode, marketplace, date, and duplicate-safe refreshes
+- Saved Keywords drawer with score circles and clickable rows (Section 5.5)
 - Re-analyze saved keywords to refresh data and update score (Section 5.5)
 - Settings page with threshold overrides per mode (Section 5.6)
-- CSV export of saved keywords
+- CSV export and JSON import/export of saved keywords
 
 ### 6.2 Out of scope for MVP
 
@@ -299,6 +309,7 @@ Opened from the popup's three-dot menu. Renders as a full options page (Chrome's
 - Cover analysis
 - Review sentiment analysis
 - Automatic mode suggestion based on category
+- Author page overlays
 
 ### 6.3 Future enhancements (Phase 2+)
 
@@ -430,7 +441,7 @@ Every flag chip has an info icon. Hover/tap reveals the tooltip. Copy below uses
 
 ### 8.6 Sustainability flags
 
-- **No Sustained Sellers** (orange): "No books from 6-18 months ago are maintaining 100+ sales/mo. New entrants may get an initial spike but struggle to stay selling long-term."
+- **No Sustained Sellers** (orange): "No books from 6-18 months ago are maintaining strong sales. New entrants may get an initial spike but struggle to stay selling long-term."
 - **Sustained Sellers Present** (green): "{N} books from over 6 months ago are still selling consistently. This niche has long-term commercial viability."
 
 ---
@@ -441,6 +452,9 @@ Every flag chip has an info icon. Hover/tap reveals the tooltip. Copy below uses
 type Marketplace = 'uk' | 'us';
 type BookType = 'fiction' | 'non-fiction' | 'low-content';
 type PublisherType = 'indie' | 'traditional' | 'unknown';
+type UIMode = 'research' | 'focus';
+type ScoreLabel = 'Weak' | 'Risky' | 'Watchlist' | 'Promising' | 'Strong';
+type FlagTone = 'positive' | 'warning' | 'negative';
 
 interface BookResult {
   title: string;
@@ -475,8 +489,9 @@ interface KeywordAnalysis {
   avgMonthlyRevenue: number | null;
   avgPrice: number | null;
   opportunityScore: number;
-  scoreLabel: 'Weak' | 'Risky' | 'Watchlist' | 'Promising' | 'Strong';
+  scoreLabel: ScoreLabel;
   headlineSummary: string; // e.g. "Strong demand · low competition"
+  headlineTone: 'positive' | 'mixed' | 'negative';
   flags: Flag[];
   bookResults: BookResult[];
   thresholdsUsed: ThresholdSet; // snapshot, in case user changes settings later
@@ -485,7 +500,7 @@ interface KeywordAnalysis {
 interface Flag {
   id: string;
   label: string;
-  tone: 'positive' | 'warning' | 'negative';
+  tone: FlagTone;
   tooltip: string;
 }
 
@@ -505,6 +520,13 @@ interface SavedKeyword {
   lastAnalysedDate: string;
 }
 
+interface ProductPageDetails {
+  bsr: number | null;
+  publisher: string | null;
+  publisherType: PublisherType;
+  categories: string[];
+}
+
 interface ThresholdSet {
   targetBsr: number;
   minBooksBelowTargetBsr: number;
@@ -519,6 +541,15 @@ interface ThresholdSet {
   minIndieCount: number;
 }
 
+interface ScoringWeights {
+  demandDepth: number;
+  topThreeRevenue: number;
+  reviewWall: number;
+  indieAccessibility: number;
+  recentActivity: number;
+  salesDistribution: number;
+}
+
 interface UserSettings {
   defaultMode: BookType;
   defaultMarketplace: Marketplace | 'auto';
@@ -527,7 +558,31 @@ interface UserSettings {
   royaltyAssumption: 0.35 | 0.70;
   includeKuPageReads: boolean;
   focusModeByDefault: boolean;
+  bsrSampleSize: number;
+  fetchDelayMs: number;
   fieldVisibility: Record<string, boolean>;
+}
+
+interface ExtensionState {
+  enabled: boolean;
+  uiMode: UIMode;
+  bookType: BookType;
+  fieldVisibility: Record<string, boolean>;
+}
+
+interface BsrCacheEntry {
+  asin: string;
+  marketplace: Marketplace;
+  bsr: number;
+  fetchedAt: string;
+  publisher?: string | null;
+  publisherType?: PublisherType;
+  categories?: string[];
+}
+
+interface AutocompletePanelPosition {
+  top: number;
+  left: number;
 }
 ```
 
@@ -551,34 +606,43 @@ interface UserSettings {
     /popup
       popup.html
       popup.tsx        // React + TypeScript
-      popup.css
     /options
       options.html
       options.tsx
-      options.css
     /lib
       amazon-parser.ts       // marketplace-aware DOM parsing
+      analysis.ts            // assembles KeywordAnalysis
+      bsr-parser.ts          // product-page BSR/category/publisher parsing
+      dom-utils.ts           // DOM helpers for content scripts
+      export.ts              // saved keyword CSV export helpers
       marketplaces.ts        // registry of supported markets
       modes.ts               // book type mode presets
       scoring.ts             // opportunity score engine
       flags.ts               // flag generation logic
       revenue-estimator.ts   // BSR-to-sales tables
+      score-utils.ts         // score labels/colors and numeric helpers
       storage.ts             // chrome.storage wrapper
+      threshold-colors.ts    // per-field overlay coloring
+      title-match.ts         // title/keyword relevance matching
       types.ts               // shared TS interfaces
     /assets
       icons/
-      styles/
-  /public
-    manifest.json
+      /styles
+        shared.css
+  /scripts
+    generate-icons.mjs
   /tests
-    parser.test.ts
-    scoring.test.ts
-    flags.test.ts
+    *.test.ts
+    /fixtures
+    /helpers
   /docs
-    PRD.md (this file)
+    data-correctness.md
+    local-use-and-submission.md
     threshold-tuning.md
     parser-fallbacks.md
+  manifest.config.ts      // @crxjs Manifest V3 source
   tsconfig.json
+  tsconfig.node.json
   package.json
   vite.config.ts          // recommended bundler for MV3 + TS + React
   README.md
@@ -591,14 +655,21 @@ interface UserSettings {
   "manifest_version": 3,
   "name": "KDP Research Assistant",
   "version": "0.1.0",
-  "permissions": ["storage", "activeTab", "scripting"],
+  "description": "Overlay market research signals onto Amazon search results for KDP authors.",
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
   "host_permissions": [
     "https://www.amazon.co.uk/*",
     "https://www.amazon.com/*"
   ],
-  "action": { "default_popup": "popup.html" },
-  "options_page": "options.html",
-  "background": { "service_worker": "service-worker.js" },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "KDP Research"
+  },
+  "options_page": "src/options/options.html",
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  },
   "content_scripts": [{
     "matches": [
       "https://www.amazon.co.uk/s*",
@@ -606,9 +677,14 @@ interface UserSettings {
       "https://www.amazon.com/s*",
       "https://www.amazon.com/*/dp/*"
     ],
-    "js": ["content-script.js"],
-    "css": ["content.css"]
-  }]
+    "js": ["src/content/content-script.ts"],
+    "css": ["src/content/content.css"]
+  }],
+  "icons": {
+    "16": "src/assets/icons/icon16.png",
+    "48": "src/assets/icons/icon48.png",
+    "128": "src/assets/icons/icon128.png"
+  }
 }
 ```
 
@@ -617,7 +693,7 @@ interface UserSettings {
 - **Language:** TypeScript (strict mode)
 - **UI framework:** React 18 for popup and options page (vanilla DOM for content scripts to avoid React bundle weight in injected scripts)
 - **Bundler:** Vite with the `@crxjs/vite-plugin` plugin (gives hot reload for MV3)
-- **Styling:** Tailwind CSS or CSS Modules (Cursor handles both well)
+- **Styling:** Tailwind CSS for React surfaces plus shared CSS for content-script UI
 - **State storage:** `chrome.storage.local` wrapped in a typed module
 - **Testing:** Vitest for unit tests on the parser and scoring engine
 
@@ -627,7 +703,7 @@ Amazon's DOM changes often. The parser must be resilient:
 
 - Define every selector with at least two fallbacks
 - Wrap each field extraction in try/catch that returns `null` on failure
-- Log parse failures to the service worker for later diagnosis (no telemetry sent off-device for MVP)
+- Surface parse failures locally with the user-facing error banner. Release behavior must not send debug telemetry or service-worker debug messages for parser failures.
 - Use semantic data attributes (`data-asin` for ASINs, `data-component-type` for result rows) where available - these are more stable than visual selectors
 
 ### 10.5 BSR fetching
@@ -635,12 +711,13 @@ Amazon's DOM changes often. The parser must be resilient:
 BSR is rarely in search result HTML. The extension must visit each product page to extract it. Strategy:
 
 1. **Sample size: top 5 results by default** (configurable 3-5 in Settings). Limiting the sample reduces request volume against Amazon and speeds up the analysis. The user can tune this if they want broader coverage.
-2. For each of the top 5 result rows, queue a product page fetch with a polite delay (suggest 500ms-1s between fetches, configurable)
-3. Use `fetch()` from the content script (Amazon doesn't gate same-origin fetches)
-4. Cache BSR per ASIN with a 24h TTL in `chrome.storage.local` to avoid re-fetching when the same book reappears in another search
-5. Show progressive UI updates as each book's BSR loads
+2. For each of the top 5 result rows, send a BSR fetch job to the background service worker.
+3. The background service worker processes jobs sequentially with the configured delay between fetches (default 800ms; settings range 500-3000ms).
+4. Product-page HTML is fetched with credentials and parsed for BSR, publisher type, and categories.
+5. Cache BSR/product-page details per ASIN and marketplace with a 24h TTL in `chrome.storage.local` to avoid re-fetching when the same book reappears in another search.
+6. Show progressive UI updates as each book's BSR loads.
 
-BSR-dependent metrics (Median BSR, Demand depth, Avg Revenue/Mo, Top-3 revenue, Recent Winner, Sustained Sellers) all operate on this top 5 sample. Search-HTML-only metrics (Title Match, Avg Price, Median Reviews, Indie count) use a larger sample without extra fetches.
+BSR-dependent metrics (Median BSR, Demand depth, Avg Revenue/Mo, Top-3 revenue, Recent Winner, Sustained Sellers) all operate on this configured BSR sample. Search-HTML-only metrics (Title Match, Avg Price, Median Reviews) use a larger sample without extra fetches. Publisher/category details are product-page enrichment and may be partial when Amazon blocks or changes markup.
 
 This BSR fetching is the most fragile part of the system. The PRD acknowledges that Amazon may rate-limit or block this if it scales aggressively (see Section 11). The top-5 default is a conservative starting point.
 
@@ -651,12 +728,13 @@ This BSR fetching is the most fragile part of the system. The PRD acknowledges t
 | Risk | Severity | Mitigation |
 |---|---|---|
 | Amazon DOM changes break the parser | High | Modular parser with fallback selectors, fast iteration loop |
-| Amazon rate-limits product page fetches | High | Conservative delays, BSR caching, user-configurable fetch concurrency |
+| Amazon rate-limits product page fetches | High | Sequential background fetch queue, conservative delays, BSR caching, user-configurable sample size and fetch delay |
 | BSR-to-sales estimates are approximate | Medium | Clearly label revenue as estimated, allow user to swap models |
-| Amazon Terms of Service compliance | High | No scraping at scale, no off-device data transmission, only fetches pages the user is already viewing or their results |
+| Amazon Terms of Service compliance | High | No scraping at scale, no off-device data transmission, host permissions limited to Amazon UK/US, only fetches product pages from the user's visible search results |
 | Marketplace detection edge cases (smile.amazon, /gp/ URLs, redirects) | Medium | Normalize URL in a single function, test against fixtures |
 | Tab opening reverts Focus mode and toggles (observed bug in comparable tool) | Medium | Persist mode and toggles in `chrome.storage` not in-page state; re-inject on every page load |
 | Publication date parsing (multiple formats across UK/US/edition listings) | Medium | Use a date-parsing library (chrono-node) with fallbacks |
+| Debug/logging data accidentally leaves the device | Medium | Parser failures use local UI states only; release tests assert no debug telemetry messages |
 
 ---
 
@@ -666,7 +744,7 @@ Each phase is shippable on its own; don't move to the next until the current is 
 
 ### Phase 1 - Foundation
 - Extension scaffolding (Vite + TS + React + MV3)
-- Manifest with host permissions for both marketplaces
+- `manifest.config.ts` with host permissions for both marketplaces
 - Popup UI with master toggle, mode cards, book type pills, details toggles
 - Settings page scaffold (visible but not yet wired)
 - `chrome.storage` wrapper with typed setters/getters
@@ -674,13 +752,14 @@ Each phase is shippable on its own; don't move to the next until the current is 
 
 ### Phase 2 - Search page parsing
 - Content script that detects search pages
-- Per-listing overlay with title, ASIN, price, review count, publication date, publisher type
+- Per-listing overlay with title, ASIN, price, review count, publication date
 - Field toggles wire through from popup
-- No BSR yet (just what's in the search HTML)
+- No BSR or product-page enrichment yet (just what's in the search HTML)
 
 ### Phase 3 - BSR and revenue
-- Product page fetcher with polite delays and per-ASIN caching
+- Background product-page fetch queue with polite delays and per-ASIN/per-marketplace caching
 - BSR extraction from product pages
+- Publisher type and category enrichment from product pages
 - BSR-to-sales model (one table per marketplace)
 - Estimated monthly revenue per listing
 - Revenue field in per-listing overlay
@@ -699,18 +778,21 @@ Each phase is shippable on its own; don't move to the next until the current is 
 - Re-analyze button per saved row (opens search URL, runs fresh analysis, updates record, toast with score delta)
 - Sort and filter
 - Delete and clear-all flows
+- CSV export from the popup saved-keywords view
 
 ### Phase 6 - Focus mode and autocomplete
-- Focus mode dark theme + sponsored content hiding + sidebar removal
+- Focus mode light grey theme + sponsored content hiding + sidebar removal
 - Movable autocomplete panel
 - Click-suggestion-to-open-new-tab with settings preserved
 - Right-click context menu on suggestions
+- Save-suggestion-without-opening and copy-keyword context-menu actions
 
 ### Phase 7 - Settings page complete
 - Mode-specific threshold overrides
 - Default mode and marketplace settings
 - Currency and royalty assumptions
-- CSV export of saved keywords
+- BSR sample size and fetch-delay settings
+- CSV export plus JSON import/export of saved keywords
 - Reset to defaults per mode
 
 ---
@@ -722,12 +804,13 @@ Each phase is shippable on its own; don't move to the next until the current is 
 Given the user searches Amazon UK or US for a keyword in any of the three modes, when the extension is enabled, then it should:
 - Detect the keyword from the search URL or input field
 - Detect the marketplace from the URL
-- Parse the top 10 visible results from search HTML for non-BSR metrics
-- Fetch product pages for the top 5 results to extract BSR (or fewer if configured)
+- Parse the top 10 visible results from search HTML for search-page metrics
+- Queue background product-page fetches for the top 5 results to extract BSR, publisher details, and categories (or fewer if configured)
 - Display the stat row (Results, Title Match, Median BSR, Avg Revenue, Avg Price, Opportunity)
 - Display the headline summary line
 - Display at least 3 flag chips
 - Calculate the opportunity score using the active mode's weights
+- Show a local parse-error banner if parsing fails, without sending debug telemetry
 
 ### 13.2 Mode switching acceptance
 
@@ -770,13 +853,19 @@ Given the user opens Settings and edits a threshold for a specific mode, when th
 - Future analyses in that mode use the new threshold
 - The reset-to-defaults button restores the original value
 - Settings for one mode do not affect the other two modes
+- Changes to BSR sample size and fetch delay persist and are used by future analyses
 
 ### 13.6 Export acceptance
 
 Given the user has saved keywords, when they click Export CSV, then:
-- A CSV file is generated containing: keyword, marketplace, book type, score, label, headline summary, flags (semicolon-separated), search URL, date saved, notes
+- A CSV file is generated containing: keyword, marketplace, book type, score, label, headline summary, flags (semicolon-separated), search URL, date saved, last analysed date, notes
 - The file downloads with the name `kdp-keywords-{YYYY-MM-DD}.csv`
 - Existing saved keywords are not modified by the export
+
+Given the user has saved keywords, when they use JSON export/import in Settings, then:
+- JSON export downloads the saved keyword array with the same dated base filename
+- JSON import replaces the saved keyword array in local extension storage
+- Existing settings are not modified by keyword import/export
 
 ---
 
@@ -790,7 +879,7 @@ The following decisions were confirmed during PRD review:
 
 3. **Score weight differentiation.** Confirmed: weights shift per mode per Section 2.4. Low-Content cares more about indie accessibility and demand depth, less about review walls. Non-Fiction sits between Fiction and Low-Content.
 
-4. **BSR fetching scope.** Decided: top 5 results by default (configurable 3-5 in Settings). All BSR-dependent metrics use this sample. Non-BSR metrics use the larger top 10 or first-page samples from search HTML.
+4. **BSR fetching scope.** Decided: top 5 results by default (configurable 3-5 in Settings). All BSR-dependent metrics use this sample. Search-page metrics use the larger top 10 or first-page samples from search HTML; publisher/category details come from product-page enrichment and may be partial.
 
 5. **Save Keyword granularity.** Decided: a Re-analyze button on each saved keyword row refreshes the record with a fresh analysis. The original `savedDate` is preserved; only `lastAnalysedDate`, score, flags, and headline summary update. A toast confirms with score delta.
 
@@ -799,6 +888,12 @@ The following decisions were confirmed during PRD review:
 7. **Sustained sellers definition.** Confirmed: books published 6-18 months ago that still maintain a BSR below the mode's threshold.
 
 8. **Per-listing revenue display.** Decided: Est. revenue is shown by default in the per-listing overlay alongside all other fields. The popup's "Details Shown" toggles can hide it (and any other field) per user preference.
+
+9. **Page scope.** Confirmed for the current MVP: the full user-facing analysis UI runs on search pages. Product pages are used for background BSR/detail fetching from visible search results. Author-page overlays are out of scope.
+
+10. **Release diagnostics.** Confirmed: parser failures and re-analysis failures are surfaced locally through banners/toasts. The release build must not send debug telemetry or diagnostic messages off-device.
+
+11. **Saved keyword portability.** Confirmed: CSV export is available from saved keywords, while Settings additionally supports JSON export/import for saved keyword backups.
 
 ---
 
