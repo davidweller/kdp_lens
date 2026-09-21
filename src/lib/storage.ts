@@ -4,6 +4,7 @@ import {
   mergeScoringWeightSettings,
   mergeThresholdSettings,
 } from './modes';
+import { normalizeKeyword } from './suggestions';
 import type {
   AutocompletePanelPosition,
   BsrCacheEntry,
@@ -94,11 +95,62 @@ export async function getSavedKeywords(): Promise<SavedKeyword[]> {
 }
 
 export async function saveKeyword(record: SavedKeyword): Promise<void> {
+  const normalizedRecord = {
+    ...record,
+    keyword: normalizeKeyword(record.keyword),
+  };
   const list = await getSavedKeywords();
-  const idx = list.findIndex((k) => k.id === record.id);
-  if (idx >= 0) list[idx] = record;
-  else list.push(record);
+  const idxById = list.findIndex((k) => k.id === normalizedRecord.id);
+  const idx =
+    idxById >= 0
+      ? idxById
+      : list.findIndex((k) => savedKeywordKey(k) === savedKeywordKey(normalizedRecord));
+  if (idx >= 0) list[idx] = mergeSavedKeyword(list[idx], normalizedRecord);
+  else list.push(normalizedRecord);
   await chrome.storage.local.set({ [KEYS.savedKeywords]: list });
+}
+
+function savedKeywordKey(record: SavedKeyword): string {
+  return [
+    normalizeKeyword(record.keyword).toLowerCase(),
+    record.marketplace,
+    record.bookType,
+  ].join('|');
+}
+
+function mergeSavedKeyword(
+  existing: SavedKeyword,
+  incoming: SavedKeyword,
+): SavedKeyword {
+  const hasAnalysis = hasAnalysedScore(incoming);
+
+  return {
+    ...existing,
+    ...incoming,
+    id: existing.id,
+    savedDate: existing.savedDate,
+    opportunityScore: hasAnalysis
+      ? incoming.opportunityScore
+      : existing.opportunityScore,
+    scoreLabel: hasAnalysis ? incoming.scoreLabel : existing.scoreLabel,
+    headlineSummary: hasAnalysis
+      ? incoming.headlineSummary
+      : existing.headlineSummary,
+    flags: hasAnalysis ? incoming.flags : existing.flags,
+    notes: incoming.notes || existing.notes,
+    tags: incoming.tags.length > 0 ? incoming.tags : existing.tags,
+    lastAnalysedDate: hasAnalysis
+      ? incoming.lastAnalysedDate
+      : existing.lastAnalysedDate,
+  };
+}
+
+function hasAnalysedScore(record: SavedKeyword): boolean {
+  return (
+    record.headlineSummary !== 'Saved without analysis' ||
+    record.opportunityScore > 0 ||
+    record.flags.length > 0
+  );
 }
 
 export async function deleteSavedKeyword(id: string): Promise<void> {

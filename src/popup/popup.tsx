@@ -9,6 +9,7 @@ import {
   getSavedKeywords,
   deleteSavedKeyword,
   clearSavedKeywords,
+  subscribeStorage,
 } from '@/lib/storage';
 import { exportKeywordsToCsv, downloadCsv, exportFilename } from '@/lib/export';
 import { getScoreBgClass } from '@/lib/score-utils';
@@ -54,6 +55,14 @@ function App() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    return subscribeStorage((changes) => {
+      if (changes.savedKeywords) {
+        void getSavedKeywords().then(setSaved);
+      }
+    });
+  }, []);
+
   const update = async (partial: Partial<ExtensionState>) => {
     const next = await setExtensionState(partial);
     setState(next);
@@ -66,7 +75,7 @@ function App() {
     });
   };
 
-  const dark = state?.uiMode === 'focus';
+  const focusTone = state?.uiMode === 'focus';
 
   if (!state) {
     return <div className="w-[380px] p-4">Loading…</div>;
@@ -75,7 +84,7 @@ function App() {
   if (view === 'saved') {
     return (
       <SavedView
-        dark={dark}
+        focusTone={focusTone}
         saved={filteredSaved(saved, sort, filter)}
         sort={sort}
         filter={filter}
@@ -110,7 +119,7 @@ function App() {
 
   return (
     <div
-      className={`w-[380px] min-h-[400px] ${dark ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'}`}
+      className={`w-[380px] min-h-[400px] ${focusTone ? 'bg-gray-100 text-gray-900' : 'bg-white text-gray-900'}`}
     >
       <header className="flex items-center justify-between px-5 pt-4 pb-2">
         <div>
@@ -120,14 +129,14 @@ function App() {
         <div className="relative">
           <button
             type="button"
-            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
+            className={`p-2 rounded-lg ${focusTone ? 'hover:bg-gray-200' : 'hover:bg-gray-100'}`}
             onClick={() => setMenuOpen(!menuOpen)}
             aria-label="Menu"
           >
             ⋮
           </button>
           {menuOpen && (
-            <menu className="absolute right-0 mt-1 w-48 rounded-lg border shadow-lg bg-white dark:bg-gray-800 z-10 py-1 text-sm">
+            <menu className="absolute right-0 mt-1 w-48 rounded-lg border shadow-lg bg-white z-10 py-1 text-sm">
               <MenuItem
                 label="View saved keywords"
                 onClick={() => {
@@ -169,7 +178,7 @@ function App() {
         </span>
       </section>
 
-      <Section label="MODE" dark={dark}>
+      <Section label="MODE">
         <div className="grid grid-cols-2 gap-3">
           <ModeCard
             title="Research"
@@ -177,20 +186,20 @@ function App() {
             icon="🔍"
             selected={state.uiMode === 'research'}
             onClick={() => void update({ uiMode: 'research' as UIMode })}
-            dark={dark}
+            focusTone={focusTone}
           />
           <ModeCard
             title="Focus"
-            subtitle="Dark mode that hides clutter and sponsored content."
+            subtitle="Light grey view that hides clutter and sponsored content."
             icon="🚫"
             selected={state.uiMode === 'focus'}
             onClick={() => void update({ uiMode: 'focus' as UIMode })}
-            dark={dark}
+            focusTone={focusTone}
           />
         </div>
       </Section>
 
-      <Section label="BOOK TYPE" dark={dark} info="Adjusts scoring thresholds for Fiction, Non-Fiction, or Low-Content niches.">
+      <Section label="BOOK TYPE" info="Adjusts scoring thresholds for Fiction, Non-Fiction, or Low-Content niches.">
         <div className="flex gap-2 flex-wrap">
           {(Object.keys(BOOK_TYPE_LABELS) as BookType[]).map((bt) => (
             <button
@@ -200,8 +209,8 @@ function App() {
               className={`px-3 py-1.5 rounded-full text-sm font-medium border ${
                 state.bookType === bt
                   ? 'bg-blue-600 text-white border-blue-600'
-                  : dark
-                    ? 'border-gray-600 text-gray-300'
+                  : focusTone
+                    ? 'border-gray-400 text-gray-800 bg-white'
                     : 'border-gray-300 text-gray-700'
               }`}
             >
@@ -211,7 +220,7 @@ function App() {
         </div>
       </Section>
 
-      <Section label="DETAILS SHOWN" dark={dark}>
+      <Section label="DETAILS SHOWN">
         <div className="space-y-2">
           {FIELD_VISIBILITY_KEYS.map((key) => (
             <ToggleRow
@@ -219,7 +228,7 @@ function App() {
               label={FIELD_LABELS[key] ?? key}
               checked={state.fieldVisibility[key] !== false}
               onChange={(v) => void toggleField(key, v)}
-              dark={dark}
+              focusTone={focusTone}
             />
           ))}
         </div>
@@ -252,8 +261,8 @@ function filteredSaved(
   return out;
 }
 
-function SavedView({
-  dark,
+export function SavedView({
+  focusTone,
   saved,
   sort,
   filter,
@@ -268,7 +277,7 @@ function SavedView({
   deleteConfirm,
   onDeleteConfirm,
 }: {
-  dark: boolean;
+  focusTone: boolean;
   saved: SavedKeyword[];
   sort: 'score' | 'date' | 'alpha';
   filter: string;
@@ -286,7 +295,7 @@ function SavedView({
   const mpFlag = (m: string) => (m === 'uk' ? '🇬🇧' : '🇺🇸');
 
   return (
-    <div className={`w-[380px] max-h-[820px] flex flex-col ${dark ? 'bg-gray-900 text-white' : 'bg-white'}`}>
+    <div className={`w-[380px] max-h-[820px] flex flex-col ${focusTone ? 'bg-gray-100 text-gray-900' : 'bg-white text-gray-900'}`}>
       <header className="flex items-center gap-2 px-4 py-3 border-b">
         <button type="button" onClick={onBack} className="text-lg">
           ←
@@ -328,7 +337,16 @@ function SavedView({
           saved.map((k) => (
             <div
               key={k.id}
-              className="flex gap-3 py-3 border-b items-start"
+              role="button"
+              tabIndex={0}
+              className="flex gap-3 py-3 border-b items-start cursor-pointer hover:bg-gray-50"
+              onClick={() => onOpen(k)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpen(k);
+                }
+              }}
             >
               <div
                 className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${getScoreBgClass(k.opportunityScore)}`}
@@ -353,7 +371,10 @@ function SavedView({
                   <button
                     type="button"
                     title="Re-analyze"
-                    onClick={() => onReanalyze(k)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReanalyze(k);
+                    }}
                     className="text-xs px-2 py-1 border rounded"
                   >
                     ↻
@@ -361,7 +382,10 @@ function SavedView({
                   <button
                     type="button"
                     title="Open"
-                    onClick={() => onOpen(k)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpen(k);
+                    }}
                     className="text-xs px-2 py-1 border rounded"
                   >
                     ↗
@@ -371,14 +395,20 @@ function SavedView({
                       <button
                         type="button"
                         className="text-xs text-red-600"
-                        onClick={() => onDelete(k.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDelete(k.id);
+                        }}
                       >
                         Confirm
                       </button>
                       <button
                         type="button"
                         className="text-xs"
-                        onClick={() => onDeleteConfirm(null)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteConfirm(null);
+                        }}
                       >
                         Cancel
                       </button>
@@ -387,7 +417,10 @@ function SavedView({
                     <button
                       type="button"
                       className="text-xs px-2 py-1 border rounded"
-                      onClick={() => onDeleteConfirm(k.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteConfirm(k.id);
+                      }}
                     >
                       ✕
                     </button>
@@ -413,12 +446,10 @@ function SavedView({
 
 function Section({
   label,
-  dark,
   info,
   children,
 }: {
   label: string;
-  dark: boolean;
   info?: string;
   children: React.ReactNode;
 }) {
@@ -445,14 +476,14 @@ function ModeCard({
   icon,
   selected,
   onClick,
-  dark,
+  focusTone,
 }: {
   title: string;
   subtitle: string;
   icon: string;
   selected: boolean;
   onClick: () => void;
-  dark: boolean;
+  focusTone: boolean;
 }) {
   return (
     <button
@@ -460,9 +491,9 @@ function ModeCard({
       onClick={onClick}
       className={`p-4 rounded-card text-left border-2 transition ${
         selected
-          ? 'border-blue-500 bg-blue-50 dark:bg-blue-950'
-          : dark
-            ? 'border-gray-700 bg-gray-800'
+          ? 'border-blue-500 bg-blue-50'
+          : focusTone
+            ? 'border-gray-300 bg-gray-200'
             : 'border-gray-200 bg-gray-50'
       }`}
     >
@@ -477,16 +508,16 @@ function ToggleRow({
   label,
   checked,
   onChange,
-  dark,
+  focusTone,
 }: {
   label: string;
   checked: boolean;
   onChange: (v: boolean) => void;
-  dark: boolean;
+  focusTone: boolean;
 }) {
   return (
     <label
-      className={`flex items-center justify-between px-3 py-2 rounded-row ${dark ? 'bg-gray-800' : 'bg-gray-50'}`}
+      className={`flex items-center justify-between px-3 py-2 rounded-row ${focusTone ? 'bg-gray-200' : 'bg-gray-50'}`}
     >
       <span className="text-sm">{label}</span>
       <input
@@ -502,7 +533,7 @@ function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700"
+      className="w-full text-left px-4 py-2 hover:bg-gray-100"
       onClick={onClick}
     >
       {label}
@@ -510,9 +541,12 @@ function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyFocusMode, syncFocusMode } from '@/content/focus-mode';
 
@@ -20,5 +21,12 @@ describe('focus mode', () => {
 
     expect(document.documentElement.classList.contains('kdp-focus-mode')).toBe(false);
     expect(document.body.classList.contains('kdp-focus-mode')).toBe(false);
+  });
+
+  it('keeps the Amazon search bar visible in focus mode', () => {
+    const css = readFileSync('src/content/content.css', 'utf8');
+    const hiddenFocusRules = css.match(/body\.kdp-focus-mode[^{]+{\s*display:\s*none\s*!important;\s*}/g) ?? [];
+
+    expect(hiddenFocusRules.some((rule) => rule.includes('#nav-belt') || rule.includes('#nav-search'))).toBe(false);
   });
 });

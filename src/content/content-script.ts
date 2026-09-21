@@ -205,7 +205,7 @@ function updatePartialAnalysis(
     keyword,
     marketplace,
     bookType: state.bookType,
-    searchUrl: location.href.split('?kdp_reanalyze')[0],
+    searchUrl: currentSearchUrl(),
     bookResults: books,
     resultCount,
     titleMatchCount,
@@ -231,7 +231,7 @@ function finalizeAnalysis(
     keyword,
     marketplace,
     bookType: state.bookType,
-    searchUrl: location.href.split('?kdp_reanalyze')[0],
+    searchUrl: currentSearchUrl(),
     bookResults: books,
     resultCount,
     titleMatchCount,
@@ -340,6 +340,7 @@ function requestBookDetails(candidates: BookResult[], marketplace: Marketplace):
     } satisfies MessageType);
   }
 }
+
 function renderAllOverlays(): void {
   const marketplace = detectMarketplace(location.href)!;
   for (const book of books) {
@@ -382,6 +383,10 @@ function observeResults(): void {
 
 async function handleSave(): Promise<void> {
   if (!analysis) return;
+  if (bsrPending > 0) {
+    showToast('Analysis is still loading. Save when the score is complete.');
+    return;
+  }
   const record: SavedKeyword = {
     id: crypto.randomUUID(),
     keyword: analysis.keyword,
@@ -399,6 +404,16 @@ async function handleSave(): Promise<void> {
   };
   await saveKeyword(record);
   showToast(`Saved "${analysis.keyword}" (${analysis.opportunityScore}/100)`);
+}
+
+function currentSearchUrl(): string {
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete('kdp_reanalyze');
+    return url.toString();
+  } catch {
+    return location.href;
+  }
 }
 
 async function completeReanalyze(savedId: string): Promise<void> {

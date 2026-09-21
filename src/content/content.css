@@ -52,9 +52,9 @@
 }
 
 .kdp-analysis-panel.kdp-focus-theme {
-  background: #1a1a2e;
-  border-color: #333;
-  color: #e5e5e5;
+  background: #ffffff;
+  border-color: #d1d5db;
+  color: #111827;
 }
 
 .kdp-analysis-header {
@@ -76,7 +76,7 @@
   margin: 2px 0 0;
 }
 
-.kdp-focus-theme .kdp-analysis-subtitle { color: #aaa; }
+.kdp-focus-theme .kdp-analysis-subtitle { color: #4b5563; }
 
 .kdp-stat-row {
   display: grid;
@@ -87,7 +87,7 @@
   padding: 12px 0;
 }
 
-.kdp-focus-theme .kdp-stat-row { border-color: #444; }
+.kdp-focus-theme .kdp-stat-row { border-color: #d1d5db; }
 
 .kdp-stat-cell {
   text-align: center;
@@ -96,7 +96,7 @@
 }
 
 .kdp-stat-cell:last-child { border-right: none; }
-.kdp-focus-theme .kdp-stat-cell { border-color: #444; }
+.kdp-focus-theme .kdp-stat-cell { border-color: #d1d5db; }
 
 .kdp-stat-label {
   font-size: 11px;
@@ -105,7 +105,7 @@
   letter-spacing: 0.03em;
 }
 
-.kdp-focus-theme .kdp-stat-label { color: #a3a3b5; }
+.kdp-focus-theme .kdp-stat-label { color: #4b5563; }
 
 .kdp-stat-value {
   font-size: 18px;
@@ -130,7 +130,7 @@
 }
 
 .kdp-focus-theme .kdp-skeleton {
-  background: linear-gradient(90deg, #2a2a40 25%, #34344d 50%, #2a2a40 75%);
+  background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%);
   background-size: 200% 100%;
 }
 
@@ -214,13 +214,13 @@
 .kdp-save-btn:hover { background: #f7fafa; }
 
 .kdp-focus-theme .kdp-save-btn {
-  background: #24243b;
-  border-color: #4b5563;
-  color: #e5e7eb;
+  background: #f9fafb;
+  border-color: #cbd5e1;
+  color: #111827;
 }
 
 .kdp-focus-theme .kdp-save-btn:hover {
-  background: #2d2d48;
+  background: #f3f4f6;
 }
 
 .kdp-error-banner {
@@ -248,9 +248,9 @@
 /* Focus mode */
 html.kdp-focus-mode,
 body.kdp-focus-mode {
-  background: #0f0f1a !important;
-  color: #e5e7eb !important;
-  color-scheme: dark;
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  color-scheme: light;
 }
 
 body.kdp-focus-mode #a-page,
@@ -269,14 +269,14 @@ body.kdp-focus-mode .a-cardui,
 body.kdp-focus-mode .a-box,
 body.kdp-focus-mode .a-box-inner,
 body.kdp-focus-mode .sg-col-inner {
-  background: #0f0f1a !important;
-  color: #e5e7eb !important;
+  background: #f3f4f6 !important;
+  color: #111827 !important;
 }
 
 body.kdp-focus-mode .s-result-item,
 body.kdp-focus-mode [data-component-type="s-search-result"] {
-  background: #151527 !important;
-  border-color: #2f3348 !important;
+  background: #ffffff !important;
+  border-color: #d1d5db !important;
   box-shadow: none !important;
 }
 
@@ -292,14 +292,14 @@ body.kdp-focus-mode .a-text-normal,
 body.kdp-focus-mode .s-line-clamp-2,
 body.kdp-focus-mode .s-line-clamp-3,
 body.kdp-focus-mode .rush-component {
-  color: #e5e7eb !important;
+  color: #111827 !important;
 }
 
 body.kdp-focus-mode a,
 body.kdp-focus-mode .a-link-normal,
 body.kdp-focus-mode .a-link-emphasis,
 body.kdp-focus-mode .a-color-link {
-  color: #93c5fd !important;
+  color: #1d4ed8 !important;
 }
 
 body.kdp-focus-mode .a-price,
@@ -307,7 +307,7 @@ body.kdp-focus-mode .a-price .a-offscreen,
 body.kdp-focus-mode .a-price-whole,
 body.kdp-focus-mode .a-price-fraction,
 body.kdp-focus-mode .a-price-symbol {
-  color: #fca5a5 !important;
+  color: #b91c1c !important;
 }
 
 body.kdp-focus-mode #twotabsearchtextbox,
@@ -316,25 +316,25 @@ body.kdp-focus-mode select,
 body.kdp-focus-mode textarea,
 body.kdp-focus-mode .a-input-text,
 body.kdp-focus-mode .a-dropdown-container .a-button {
-  background: #202033 !important;
-  border-color: #3f3f5a !important;
-  color: #f8fafc !important;
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #111827 !important;
 }
 
 body.kdp-focus-mode #nav-search,
 body.kdp-focus-mode #nav-search .nav-search-field,
 body.kdp-focus-mode #nav-search .nav-search-dropdown,
 body.kdp-focus-mode #nav-search .nav-search-submit {
-  background: #202033 !important;
+  background: #ffffff !important;
 }
 
 body.kdp-focus-mode .a-button,
 body.kdp-focus-mode .a-button-inner,
 body.kdp-focus-mode .a-pagination li,
 body.kdp-focus-mode .a-pagination li a {
-  background: #202033 !important;
-  border-color: #3f3f5a !important;
-  color: #e5e7eb !important;
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #111827 !important;
 }
 
 body.kdp-focus-mode .a-pagination .a-selected,
@@ -345,9 +345,9 @@ body.kdp-focus-mode .a-pagination .a-selected a {
 }
 
 body.kdp-focus-mode .kdp-overlay {
-  background: #1a1a2e;
-  border-color: #444;
-  color: #e5e7eb;
+  background: #ffffff;
+  border-color: #d1d5db;
+  color: #111827;
 }
 
 body.kdp-focus-mode #sponsored-products,
@@ -359,7 +359,6 @@ body.kdp-focus-mode .s-result-list .s-sponsored-label-text {
   display: none !important;
 }
 
-body.kdp-focus-mode #nav-belt,
 body.kdp-focus-mode #nav-main,
 body.kdp-focus-mode #rhf,
 body.kdp-focus-mode #s-refinements {
@@ -381,9 +380,9 @@ body.kdp-focus-mode #s-refinements {
 }
 
 .kdp-autocomplete-panel.kdp-focus-theme {
-  background: #1a1a2e;
-  border-color: #444;
-  color: #e5e5e5;
+  background: #ffffff;
+  border-color: #d1d5db;
+  color: #111827;
 }
 
 .kdp-ac-header {
@@ -397,7 +396,7 @@ body.kdp-focus-mode #s-refinements {
 }
 
 .kdp-focus-theme .kdp-ac-header {
-  border-color: #444;
+  border-color: #d1d5db;
 }
 
 .kdp-ac-section {
@@ -413,7 +412,7 @@ body.kdp-focus-mode #s-refinements {
 }
 
 .kdp-focus-theme .kdp-ac-label {
-  color: #a3a3b5;
+  color: #4b5563;
 }
 
 .kdp-chip {
@@ -433,14 +432,14 @@ body.kdp-focus-mode #s-refinements {
 }
 
 .kdp-focus-theme .kdp-chip {
-  background: #24243b;
-  border-color: #4b5563;
-  color: #e5e7eb;
+  background: #f9fafb;
+  border-color: #cbd5e1;
+  color: #111827;
 }
 
 .kdp-focus-theme .kdp-chip:hover {
-  background: #1e3a8a;
-  border-color: #60a5fa;
+  background: #e3f2fd;
+  border-color: #007185;
 }
 
 .kdp-ac-context-menu {
@@ -456,10 +455,10 @@ body.kdp-focus-mode #s-refinements {
 }
 
 body.kdp-focus-mode .kdp-ac-context-menu {
-  background: #1a1a2e;
-  border-color: #444;
-  color: #e5e7eb;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  background: #ffffff;
+  border-color: #d1d5db;
+  color: #111827;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
 .kdp-ac-context-menu button {
@@ -475,7 +474,7 @@ body.kdp-focus-mode .kdp-ac-context-menu {
 }
 
 body.kdp-focus-mode .kdp-ac-context-menu button {
-  color: #e5e7eb;
+  color: #111827;
 }
 
 .kdp-ac-context-menu button:hover {
@@ -483,7 +482,7 @@ body.kdp-focus-mode .kdp-ac-context-menu button {
 }
 
 body.kdp-focus-mode .kdp-ac-context-menu button:hover {
-  background: #2d2d48;
+  background: #f0f2f2;
 }
 
 .kdp-active-marker {

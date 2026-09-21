@@ -94,6 +94,9 @@ async function loadContentScript(): Promise<ChromeMock> {
   marketplaceMocks.detectMarketplace.mockReturnValue('uk');
   marketplaceMocks.getKeywordFromUrl.mockReturnValue('metal slinger');
   marketplaceMocks.resolveMarketplacePreference.mockReturnValue('uk');
+  vi.stubGlobal('location', {
+    href: 'https://www.amazon.co.uk/s?k=metal+slinger',
+  });
   await import('@/content/content-script');
   return chromeMock;
 }
@@ -149,9 +152,6 @@ describe('content script data flow', () => {
       );
     });
 
-    const pageText = document.body.textContent ?? '';
-    expect(pageText).toContain('BSR: #12,345');
-    expect(pageText).toContain('Reviews: 43,000');
     chromeMock.messageListener?.({
       type: 'BSR_RESULT',
       asin: 'B09THIRD03',
@@ -166,10 +166,28 @@ describe('content script data flow', () => {
       expect(document.body.textContent).toContain('BSR: #75,000');
     });
 
+    const pageText = document.body.textContent ?? '';
+    expect(pageText).toContain('BSR: #12,345');
+    expect(pageText).toContain('BSR: #50,000');
+    expect(pageText).toContain('Reviews: 43,000');
+    expect(pageText).toContain('Reviews: 1,234');
     expect(pageText).toContain('Est. revenue: £1,677/mo');
     expect(pageText).toContain('Results331');
     expect(pageText).toContain('Median BSR#31,173');
     expect(pageText).toContain('High Review Wall');
     expect(pageText).not.toContain('Limited BSR Data');
+
+    document.querySelector<HTMLButtonElement>('.kdp-save-btn')?.click();
+
+    await vi.waitFor(() => {
+      expect(storageMocks.saveKeyword).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keyword: 'metal slinger',
+          marketplace: 'uk',
+          searchUrl: 'https://www.amazon.co.uk/s?k=metal+slinger',
+          opportunityScore: expect.any(Number),
+        }),
+      );
+    });
   });
 });

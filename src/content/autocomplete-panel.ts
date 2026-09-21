@@ -5,7 +5,15 @@ import {
   saveKeyword,
   setAutocompletePosition,
 } from '@/lib/storage';
-import type { BookType, ExtensionState, Marketplace, SavedKeyword } from '@/lib/types';
+import { groupSuggestions, mergeSuggestions } from '@/lib/suggestions';
+import type {
+  BookType,
+  ExtensionState,
+  Marketplace,
+  MessageType,
+  SavedKeyword,
+  SuggestionFetchResponse,
+} from '@/lib/types';
 
 const PANEL_ID = 'kdp-autocomplete-panel';
 let autocompleteController: AbortController | null = null;
@@ -31,13 +39,19 @@ export async function initAutocompletePanel(
   autocompleteController = new AbortController();
   const { signal } = autocompleteController;
   let panel: HTMLDivElement | null = null;
+  let requestId = 0;
 
   const showPanel = async () => {
+    const currentRequest = ++requestId;
     const keyword = searchInput.value.trim();
-    if (!keyword) return;
+    if (!keyword) {
+      removePanel();
+      return;
+    }
     const suggestions = await fetchSuggestions(keyword, marketplace);
-    if (!suggestions.length) return;
+    if (signal.aborted || currentRequest !== requestId) return;
     removePanel();
+    if (!suggestions.length) return;
     panel = await buildPanel(keyword, suggestions, marketplace, bookType, focusTheme);
     document.body.appendChild(panel);
     setupDrag(panel);
@@ -82,17 +96,20 @@ async function fetchSuggestions(
   keyword: string,
   marketplace: Marketplace,
 ): Promise<string[]> {
-  const domain = marketplace === 'uk' ? 'amazon.co.uk' : 'amazon.com';
-  const url = `https://completion.${domain}/api/2017/suggestions?limit=11&prefix=${encodeURIComponent(keyword)}&suggestion-type=KEYWORD&suggestion-type=WIDGET`;
   try {
-    const res = await fetch(url);
-    const data = (await res.json()) as {
-      suggestions?: Array<{ value: string }>;
-    };
-    return (data.suggestions ?? []).map((s) => s.value).filter(Boolean);
+    const response = await chrome.runtime.sendMessage<
+      MessageType,
+      SuggestionFetchResponse
+    >({
+      type: 'FETCH_SUGGESTIONS',
+      keyword,
+      marketplace,
+    });
+    if (response?.ok) return mergeSuggestions(keyword, response.suggestions);
   } catch {
-    return parseDomSuggestions();
+    /* Fall through to Amazon's visible suggestions if messaging/fetching fails. */
   }
+  return mergeSuggestions(keyword, parseDomSuggestions());
 }
 
 function parseDomSuggestions(): string[] {
@@ -129,29 +146,10 @@ async function buildPanel(
 
   const grouped = groupSuggestions(keyword, suggestions);
   appendSuggestionSection(panel, 'EXPANSIONS', grouped.expansions, marketplace, bookType);
-  appendSuggestionSection(panel, 'PRE-PHRASE', grouped.prePhrase, marketplace, bookType);
-  appendSuggestionSection(panel, 'BEFORE & OTHER', grouped.other, marketplace, bookType);
+  appendSuggestionSection(panel, 'BEFORE & INSERTED', grouped.beforeAndInserted, marketplace, bookType);
+  appendSuggestionSection(panel, 'OTHER', grouped.other, marketplace, bookType);
 
   return panel;
-}
-
-function groupSuggestions(
-  keyword: string,
-  suggestions: string[],
-): { expansions: string[]; prePhrase: string[]; other: string[] } {
-  const normalizedKeyword = keyword.toLowerCase();
-  const groups = { expansions: [] as string[], prePhrase: [] as string[], other: [] as string[] };
-  for (const suggestion of suggestions) {
-    const normalized = suggestion.toLowerCase();
-    if (normalized.startsWith(normalizedKeyword)) {
-      groups.expansions.push(suggestion);
-    } else if (normalized.includes(normalizedKeyword)) {
-      groups.prePhrase.push(suggestion);
-    } else {
-      groups.other.push(suggestion);
-    }
-  }
-  return groups;
 }
 
 function appendSuggestionSection(

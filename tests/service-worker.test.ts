@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ExtensionState, UserSettings } from '@/lib/types';
+import type {
+  ExtensionState,
+  SuggestionFetchResponse,
+  UserSettings,
+} from '@/lib/types';
 
 const storageMocks = vi.hoisted(() => ({
   getCachedBsrEntry: vi.fn(),
@@ -250,6 +254,54 @@ describe('service worker release behavior', () => {
     });
     expect(storageMocks.setCachedBsr).not.toHaveBeenCalled();
     expect(consoleLog).not.toHaveBeenCalled();
+  });
+
+  it('fetches Amazon autosuggest expansions for the seed and variant prefixes', async () => {
+    const chromeMock = await loadServiceWorker();
+    const fetchMock = vi.fn(async (url: string) => {
+      const prefix = new URL(url).searchParams.get('prefix') ?? '';
+      const values: Record<string, string[]> = {
+        'bold and easy coloring book': [
+          'bold and easy coloring book',
+          'bold and easy coloring book for kids',
+        ],
+        bold: ['bold and easy animal coloring book'],
+        'bold and': ['bold and easy coloring book for kids'],
+      };
+      return {
+        ok: true,
+        json: vi
+          .fn()
+          .mockResolvedValue({
+            suggestions: (values[prefix] ?? []).map((value) => ({ value })),
+          }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const sendResponse = vi.fn();
+
+    const handled = chromeMock.messageListener?.(
+      {
+        type: 'FETCH_SUGGESTIONS',
+        keyword: 'bold and easy coloring book',
+        marketplace: 'uk',
+      },
+      {},
+      sendResponse,
+    );
+
+    expect(handled).toBe(true);
+    await vi.waitFor(() => {
+      expect(sendResponse).toHaveBeenCalled();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(sendResponse.mock.calls[0][0]).toEqual({
+      ok: true,
+      suggestions: [
+        'bold and easy coloring book for kids',
+        'bold and easy animal coloring book',
+      ],
+    } satisfies SuggestionFetchResponse);
   });
 
   it('ignores removed parse-failure debug messages', async () => {

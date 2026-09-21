@@ -10,6 +10,8 @@ export default defineManifest({
   host_permissions: [
     'https://www.amazon.co.uk/*',
     'https://www.amazon.com/*',
+    'https://completion.amazon.co.uk/*',
+    'https://completion.amazon.com/*',
   ],
   action: {
     default_popup: 'src/popup/popup.html',

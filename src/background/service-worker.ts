@@ -6,7 +6,13 @@ import {
   setCachedBsr,
   setExtensionState,
 } from '@/lib/storage';
-import type { MessageType, Marketplace, ProductPageDetails } from '@/lib/types';
+import { buildSuggestionPrefixes, mergeSuggestions } from '@/lib/suggestions';
+import type {
+  MessageType,
+  Marketplace,
+  ProductPageDetails,
+  SuggestionFetchResponse,
+} from '@/lib/types';
 
 interface FetchJob {
   asin: string;
@@ -73,6 +79,48 @@ async function processQueue(): Promise<void> {
   processing = false;
 }
 
+async function fetchSuggestions(
+  keyword: string,
+  marketplace: Marketplace,
+): Promise<SuggestionFetchResponse> {
+  const domain = marketplace === 'uk' ? 'amazon.co.uk' : 'amazon.com';
+  const prefixes = buildSuggestionPrefixes(keyword);
+  const requests = prefixes.map(async (prefix) => {
+    const params = new URLSearchParams({
+      limit: '11',
+      prefix,
+      alias: 'stripbooks',
+    });
+    params.append('suggestion-type', 'KEYWORD');
+    params.append('suggestion-type', 'WIDGET');
+
+    const res = await fetch(
+      `https://completion.${domain}/api/2017/suggestions?${params.toString()}`,
+      {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      suggestions?: Array<{ value?: string }>;
+    };
+    return (data.suggestions ?? [])
+      .map((suggestion) => suggestion.value ?? '')
+      .filter(Boolean);
+  });
+
+  const settled = await Promise.allSettled(requests);
+  const suggestions = settled.flatMap((result) =>
+    result.status === 'fulfilled' ? result.value : [],
+  );
+
+  return {
+    ok: true,
+    suggestions: mergeSuggestions(keyword, suggestions),
+  };
+}
+
 async function broadcastBsr(
   asin: string,
   bsr: number | null,
@@ -114,6 +162,14 @@ chrome.runtime.onMessage.addListener(
       });
       void processQueue().catch(() => undefined);
       sendResponse({ ok: true });
+      return true;
+    }
+    if (message.type === 'FETCH_SUGGESTIONS') {
+      void fetchSuggestions(message.keyword, message.marketplace)
+        .then(sendResponse)
+        .catch(() => {
+          sendResponse({ ok: false, suggestions: [] } satisfies SuggestionFetchResponse);
+        });
       return true;
     }
     return false;

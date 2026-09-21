@@ -134,6 +134,11 @@ export interface AutocompletePanelPosition {
   left: number;
 }
 
+export interface SuggestionFetchResponse {
+  ok: boolean;
+  suggestions: string[];
+}
+
 export const FIELD_VISIBILITY_KEYS = [
   'keywordAnalysis',
   'bsr',
@@ -161,6 +166,7 @@ export const DEFAULT_FIELD_VISIBILITY: Record<FieldVisibilityKey, boolean> = {
 // Message protocol
 export type MessageType =
   | { type: 'FETCH_BSR'; asin: string; productUrl: string; marketplace: Marketplace }
+  | { type: 'FETCH_SUGGESTIONS'; keyword: string; marketplace: Marketplace }
   | {
       type: 'BSR_RESULT';
       asin: string;
