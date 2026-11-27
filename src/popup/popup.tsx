@@ -25,7 +25,8 @@ import { Icon } from './Icon';
 import { KeywordSlots } from './KeywordSlots';
 import { FIELD_VISIBILITY_KEYS } from '@/lib/types';
 
-const VERSION = '0.1.0';
+// Read from the manifest so the shown version can't drift from the release.
+const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? '';
 const FIELD_LABELS: Record<string, string> = {
   keywordAnalysis: 'Keyword Analysis',
   bsr: 'BSR',
