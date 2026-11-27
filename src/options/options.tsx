@@ -14,7 +14,8 @@ import { exportKeywordsToCsv, downloadCsv, exportFilename } from '@/lib/export';
 import { parseKeywordImport } from '@/lib/import-keywords';
 import type { BookType, SavedKeyword, ThresholdSet, UserSettings } from '@/lib/types';
 
-const VERSION = '0.1.0';
+// Read from the manifest so the shown version can't drift from the release.
+const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? '';
 
 function App() {
   const [settings, setSettings] = useState<UserSettings | null>(null);

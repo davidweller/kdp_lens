@@ -3,10 +3,10 @@ import { defineManifest } from '@crxjs/vite-plugin';
 export default defineManifest({
   manifest_version: 3,
   name: 'KDP Research Assistant',
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Overlay market research signals onto Amazon search results for KDP authors.',
-  permissions: ['storage', 'activeTab', 'scripting', 'tabs'],
+  permissions: ['storage', 'activeTab'],
   host_permissions: [
     'https://www.amazon.co.uk/*',
     'https://www.amazon.com/*',

@@ -10,7 +10,8 @@ KDP Research Assistant is a Chrome extension for Amazon book research. On suppor
 - Per-book overlays with BSR, reviews, publication date, categories, ASIN, publisher type, and estimated revenue.
 - Research and Focus display modes.
 - Fiction, Non-Fiction, and Low-Content book type presets.
-- Saved keyword export/import through the popup and settings page.
+- A suggestions panel by the search box, a sortable table of every book on the page, and a KDP keyword slots builder.
+- Saved keywords with score history, notes and CSV export; JSON import and export in settings.
 
 Supported marketplaces at MVP:
 
@@ -102,7 +103,7 @@ Some BSR values are fetched from product pages after the first render, so the pa
 
 Each supported result can show research details such as BSR, ASIN, publication date, categories, review count, publisher type, and estimated monthly revenue.
 
-If a field is not useful for the current task, turn it off in the popup under **Details Shown**. The preference is stored locally in Chrome.
+If a field is not useful for the current task, turn it off in the popup under **Customise what's shown**. The preference is stored locally in Chrome.
 
 ### 6. Save and export keywords
 
@@ -111,9 +112,8 @@ Click **Save keyword** in the analysis panel to store the current keyword and sc
 To review saved keywords:
 
 1. Open the popup.
-2. Open the menu.
-3. Click **View saved keywords**.
-4. Sort, filter, reopen, re-analyze, export, or delete saved entries.
+2. Click **Saved (N)**.
+3. Search, sort, filter, reopen, re-analyse, add notes, export or delete saved entries.
 
 CSV export is available from the saved keyword view. JSON export/import is available from the settings page.
 
@@ -133,9 +133,9 @@ Useful settings include:
 
 ## Local testing checklist
 
-Before preparing a submission build, test these flows locally:
+Before preparing a submission build, test these flows locally. `npm run smoke` runs all of them except the toolbar-popup status against a live Amazon search in headless Chromium (about 2 minutes) and prints PASS or FAIL for each:
 
-- `npm test` passes.
+- `npm run typecheck` and `npm test` pass.
 - `npm run build` completes without errors.
 - The extension loads from `dist` in `chrome://extensions`.
 - The popup opens and shows the correct **Active here** status on Amazon UK and US search pages.
@@ -230,8 +230,9 @@ Prepare the listing materials before upload:
 Permission notes for review:
 
 - `storage` is used for settings, cached research data, saved keywords, and local user preferences.
-- `activeTab`, `tabs`, and `scripting` support extension-page status and interaction with the active Amazon tab.
-- Host permissions are limited to Amazon UK and Amazon US pages.
+- `activeTab` lets the popup read the current tab's address to say whether it is an Amazon search.
+- Host permissions are limited to Amazon UK and US pages and their search-suggestion endpoints (`completion.amazon.co.uk`, `completion.amazon.com`). They also let the service worker message open Amazon tabs, so no `tabs` permission is needed.
+- Since 0.2.0 the extension no longer asks for `tabs` or `scripting`, so Chrome shows no "Read your browsing history" warning at install.
 
 Data handling notes:
 
