@@ -23,6 +23,8 @@ export interface BookResult {
   estimatedMonthlyRevenue: number | null;
   productUrl: string;
   hasExactTitleMatch: boolean;
+  /** The cover image from the search result, when Amazon shows one. */
+  coverUrl?: string | null;
 }
 
 export interface Flag {
@@ -74,6 +76,16 @@ export interface KeywordAnalysis {
   flags: Flag[];
   bookResults: BookResult[];
   thresholdsUsed: ThresholdSet;
+  /** The opportunity score split into its six parts; points add up to the score. */
+  scoreBreakdown: ScoreComponent[];
+}
+
+export interface ScoreComponent {
+  key: keyof ScoringWeights;
+  label: string;
+  points: number;
+  max: number;
+  hint: string;
 }
 
 export interface SavedKeyword {
@@ -90,6 +102,15 @@ export interface SavedKeyword {
   notes: string;
   tags: string[];
   lastAnalysedDate: string;
+  /** Cover of the top result when the keyword was saved, for recognising it in the list. */
+  coverUrl?: string | null;
+  /** Dated scores, oldest first, capped at 20. Missing on keywords saved before history existed. */
+  history?: ScorePoint[];
+}
+
+export interface ScorePoint {
+  date: string;
+  score: number;
 }
 
 export interface ProductPageDetails {
@@ -148,6 +169,7 @@ export const FIELD_VISIBILITY_KEYS = [
   'asin',
   'reviewCount',
   'estimatedRevenue',
+  'autocomplete',
 ] as const;
 
 export type FieldVisibilityKey = (typeof FIELD_VISIBILITY_KEYS)[number];
@@ -161,12 +183,14 @@ export const DEFAULT_FIELD_VISIBILITY: Record<FieldVisibilityKey, boolean> = {
   asin: true,
   reviewCount: true,
   estimatedRevenue: true,
+  autocomplete: true,
 };
 
 // Message protocol
 export type MessageType =
   | { type: 'FETCH_BSR'; asin: string; productUrl: string; marketplace: Marketplace }
   | { type: 'FETCH_SUGGESTIONS'; keyword: string; marketplace: Marketplace }
+  | { type: 'OPEN_TAB'; url: string }
   | {
       type: 'BSR_RESULT';
       asin: string;

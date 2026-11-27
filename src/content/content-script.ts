@@ -3,11 +3,15 @@ import {
   mergeParsedBooks,
   parseSearchResults,
   parseResultCount,
+  parseResultCountDetail,
 } from '@/lib/amazon-parser';
 import { estimateMonthlyRevenue } from '@/lib/revenue-estimator';
 import {
   detectMarketplace,
+  buildSearchUrl,
   getKeywordFromUrl,
+  getRevenueThreshold,
+  isBookSearch,
   isSearchPage,
   normalizeAmazonUrl,
   resolveMarketplacePreference,
@@ -18,6 +22,7 @@ import {
   subscribeStorage,
   saveKeyword,
   getSavedKeywords,
+  setExtensionState,
 } from '@/lib/storage';
 import type {
   BookResult,
@@ -32,10 +37,14 @@ import { renderListingOverlay, findResultElementByAsin, updateListingBsr } from 
 import {
   renderAnalysisPanel,
   removeAnalysisPanel,
+  showNotBookSearch,
   showParseError,
   showToast,
+  type AnalysisPanelOptions,
 } from './keyword-analysis-panel';
 import { syncFocusMode } from './focus-mode';
+import { removeResultsTable, renderResultsTable } from './results-table';
+import { getThresholdsForBookType } from '@/lib/threshold-colors';
 import { initAutocompletePanel, teardownAutocompletePanel } from './autocomplete-panel';
 import { debounce } from '@/lib/dom-utils';
 
@@ -44,13 +53,15 @@ let analysis: KeywordAnalysis | null = null;
 let state: ExtensionState;
 let settings: UserSettings;
 let bsrPending = 0;
+let bsrTotal = 0;
+let tableOpen = false;
 const analysisBsrAsins = new Set<string>();
 const pendingDetailAsins = new Set<string>();
 const completedDetailAsins = new Set<string>();
 let reanalyzeId: string | null = null;
 
 const KDP_ROOT_SELECTOR =
-  '.kdp-analysis-panel, .kdp-overlay, .kdp-autocomplete-panel, .kdp-ac-context-menu, .kdp-error-banner, .kdp-toast';
+  '.kdp-analysis-panel, .kdp-results-table, .kdp-notice, .kdp-overlay, .kdp-autocomplete-panel, .kdp-ac-context-menu, .kdp-error-banner, .kdp-toast';
 
 async function init(): Promise<void> {
   const url = normalizeAmazonUrl(location.href);
@@ -105,6 +116,8 @@ async function reload(): Promise<void> {
 
 function teardown(): void {
   removeAnalysisPanel();
+  removeResultsTable();
+  tableOpen = false;
   document.querySelectorAll('.kdp-overlay').forEach((el) => el.remove());
   teardownAutocompletePanel();
   syncFocusMode('research');
@@ -112,12 +125,13 @@ function teardown(): void {
   pendingDetailAsins.clear();
   completedDetailAsins.clear();
   bsrPending = 0;
+  bsrTotal = 0;
 }
 
 async function syncAutocompletePanel(
   pageMarketplace: Marketplace | null,
 ): Promise<void> {
-  if (!pageMarketplace) {
+  if (!pageMarketplace || state.fieldVisibility.autocomplete === false) {
     teardownAutocompletePanel();
     return;
   }
@@ -139,11 +153,16 @@ async function runAnalysis(): Promise<void> {
   const keyword = getKeywordFromUrl(location.href);
   if (!keyword) return;
 
+  if (!isBookSearch(location.href, document)) {
+    showNotBookSearch(keyword, buildSearchUrl(marketplace, keyword));
+    return;
+  }
+
   try {
     const parsed = parseSearchResults(document, marketplace, keyword);
     books = mergeParsedBooks(parsed, books);
     if (books.length === 0) {
-      showParseError();
+      showParseError(retryAnalysis);
       return;
     }
 
@@ -151,10 +170,8 @@ async function runAnalysis(): Promise<void> {
     const titleMatchSampleSize = books.length;
     const resultCount = parseResultCount(document) || books.length;
 
-    renderAnalysisPanel(null, state, {
-      loading: true,
-      focusTheme: state.uiMode === 'focus',
-    });
+    // Placeholders only before the first result; reruns update the values in place.
+    if (!analysis) renderAnalysisPanel(null, state, panelOptions(true));
 
     renderAllOverlays();
 
@@ -166,6 +183,7 @@ async function runAnalysis(): Promise<void> {
       }
     }
     bsrPending = analysisBsrAsins.size;
+    bsrTotal = bsrPending;
     requestBookDetails(books, marketplace);
 
     if (bsrPending === 0) {
@@ -189,9 +207,66 @@ async function runAnalysis(): Promise<void> {
     if (reanalyzeId) {
       showToast('Re-analysis failed. Try again.');
     } else {
-      showParseError();
+      showParseError(retryAnalysis);
     }
   }
+}
+
+function panelOptions(loading: boolean): AnalysisPanelOptions {
+  return {
+    loading,
+    focusTheme: state.uiMode === 'focus',
+    progress: { done: Math.max(0, bsrTotal - bsrPending), total: bsrTotal },
+    bsrSampleSize: settings.bsrSampleSize,
+    resultCountIsLowerBound: parseResultCountDetail(document).isLowerBound,
+    bookType: state.bookType,
+    // Saving the book type triggers reload() through the storage listener,
+    // which re-scores from the data already fetched.
+    onBookTypeChange: (bookType) => void setExtensionState({ bookType }),
+    tableOpen,
+    onToggleTable: toggleTable,
+  };
+}
+
+function toggleTable(): void {
+  tableOpen = !tableOpen;
+  if (!tableOpen) removeResultsTable();
+  rerenderPanel();
+  syncTable();
+}
+
+function rerenderPanel(): void {
+  if (!analysis) return;
+  renderAnalysisPanel(analysis, state, {
+    ...panelOptions(bsrPending > 0),
+    onSave: () => void handleSave(),
+  });
+  syncTable();
+}
+
+/** Redraws the results table, when it's open, with the latest book data. */
+function syncTable(): void {
+  if (!tableOpen || !analysis) return;
+  const anchor = document.getElementById('kdp-keyword-analysis-panel');
+  if (!anchor) return;
+  const marketplace = detectMarketplace(location.href)!;
+  const thresholds = getThresholdsForBookType(state.bookType, settings);
+  renderResultsTable(
+    anchor,
+    books,
+    {
+      marketplace,
+      thresholds,
+      revenueThreshold: getRevenueThreshold(marketplace, thresholds),
+      pending: pendingDetailAsins,
+    },
+    state.fieldVisibility,
+    analysis.keyword,
+  );
+}
+
+function retryAnalysis(): void {
+  void runAnalysis();
 }
 
 function updatePartialAnalysis(
@@ -214,8 +289,7 @@ function updatePartialAnalysis(
     bsrSampleSize: settings.bsrSampleSize,
   });
   renderAnalysisPanel(analysis, state, {
-    loading: bsrPending > 0,
-    focusTheme: state.uiMode === 'focus',
+    ...panelOptions(bsrPending > 0),
     onSave: () => void handleSave(),
   });
 }
@@ -240,10 +314,10 @@ function finalizeAnalysis(
     bsrSampleSize: settings.bsrSampleSize,
   });
   renderAnalysisPanel(analysis, state, {
-    loading: false,
-    focusTheme: state.uiMode === 'focus',
+    ...panelOptions(false),
     onSave: () => void handleSave(),
   });
+  syncTable();
 
   if (reanalyzeId) {
     void completeReanalyze(reanalyzeId);
@@ -294,8 +368,31 @@ function onMessage(message: MessageType): void {
     );
   }
 
-  if (!wasAnalysisPending) return;
+  if (!wasAnalysisPending) {
+    // Books 6-10 feed the top-10 revenue average; keep the panel in step when they land late.
+    if (analysis && books.indexOf(book) < 10) refreshAnalysis();
+    else syncTable();
+    return;
+  }
   updateAnalysisAfterBsrResult();
+}
+
+/** Re-scores from the data already held and redraws, without re-running the search or re-analysis hooks. */
+function refreshAnalysis(): void {
+  if (!analysis) return;
+  analysis = buildKeywordAnalysis({
+    keyword: analysis.keyword,
+    marketplace: analysis.marketplace,
+    bookType: state.bookType,
+    searchUrl: analysis.searchUrl,
+    bookResults: books,
+    resultCount: analysis.resultCount,
+    titleMatchCount: analysis.titleMatchCount,
+    titleMatchSampleSize: analysis.titleMatchSampleSize,
+    settings,
+    bsrSampleSize: settings.bsrSampleSize,
+  });
+  rerenderPanel();
 }
 
 function updateAnalysisAfterBsrResult(): void {
@@ -346,7 +443,9 @@ function renderAllOverlays(): void {
   for (const book of books) {
     const el = findResultElementByAsin(book.asin);
     if (el) {
-      renderListingOverlay(el, book, state, state.bookType, marketplace, settings);
+      renderListingOverlay(el, book, state, state.bookType, marketplace, settings, {
+        pending: !completedDetailAsins.has(book.asin),
+      });
     }
   }
 }
@@ -401,9 +500,17 @@ async function handleSave(): Promise<void> {
     notes: '',
     tags: [],
     lastAnalysedDate: new Date().toISOString(),
+    coverUrl: topCover(analysis.bookResults),
   };
   await saveKeyword(record);
   showToast(`Saved "${analysis.keyword}" (${analysis.opportunityScore}/100)`);
+}
+
+/** The cover of the highest-placed result that has one. */
+function topCover(results: BookResult[]): string | null {
+  return [...results]
+    .sort((a, b) => a.searchPosition - b.searchPosition)
+    .find((b) => b.coverUrl)?.coverUrl ?? null;
 }
 
 function currentSearchUrl(): string {
@@ -430,6 +537,7 @@ async function completeReanalyze(savedId: string): Promise<void> {
     headlineSummary: analysis.headlineSummary,
     flags: analysis.flags,
     lastAnalysedDate: new Date().toISOString(),
+    coverUrl: topCover(analysis.bookResults) ?? existing.coverUrl ?? null,
   };
   await saveKeyword(updated);
   showToast(`Updated. Score ${oldScore} → ${analysis.opportunityScore}`);

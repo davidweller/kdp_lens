@@ -1,3 +1,5 @@
+import { isAnalysed } from './score-utils';
+import { previousScore } from './score-history';
 import type { SavedKeyword } from './types';
 
 export function exportKeywordsToCsv(keywords: SavedKeyword[]): string {
@@ -6,6 +8,7 @@ export function exportKeywordsToCsv(keywords: SavedKeyword[]): string {
     'marketplace',
     'bookType',
     'score',
+    'previousScore',
     'label',
     'headlineSummary',
     'flags',
@@ -19,8 +22,9 @@ export function exportKeywordsToCsv(keywords: SavedKeyword[]): string {
       escapeCsv(k.keyword),
       k.marketplace,
       k.bookType,
-      String(k.opportunityScore),
-      escapeCsv(k.scoreLabel),
+      isAnalysed(k) ? String(k.opportunityScore) : '',
+      previousScore(k)?.toString() ?? '',
+      isAnalysed(k) ? escapeCsv(k.scoreLabel) : 'Not analysed',
       escapeCsv(k.headlineSummary),
       escapeCsv(k.flags.map((f) => f.label).join('; ')),
       escapeCsv(k.searchUrl),

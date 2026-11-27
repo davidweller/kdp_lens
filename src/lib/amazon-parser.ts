@@ -73,8 +73,8 @@ function parsePriceCandidates(el: Element): number | null {
     .map((text) => parsePrice(text))
     .filter((price): price is number => price !== null);
 
-  if (candidates.length === 0) return null;
-  return candidates.find((price) => price > 0) ?? candidates[0];
+  // A £0.00 price is the Kindle Unlimited or free-trial price, not what the book sells for.
+  return candidates.find((price) => price > 0) ?? null;
 }
 
 function parseReviewCount(text: string | null): number | null {
@@ -156,9 +156,26 @@ function parseStarRatingFromResult(el: Element): number | null {
 
 function normalizeAuthor(text: string): string {
   return text
-    .replace(/^by\s+/i, '')
     .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^by\s*/i, '')
+    .split('|')[0]
+    // Older layouts put the date straight after the name with no bar.
+    .replace(/\s*(\d{1,2} [A-Za-z]{3,9}\.? \d{4}|[A-Za-z]{3,9}\.? \d{1,2}, \d{4})\s*$/, '')
     .trim();
+}
+
+/**
+ * The byline reads "by <a>Name</a> | 2 Nov 2026": a "by " span, the name or names
+ * as links or spans, then the date after a bar. Take the whole row and cut it down.
+ */
+function parseAuthor(el: Element): string {
+  const row =
+    el.querySelector('.a-row.a-size-base.a-color-secondary .a-row') ??
+    el.querySelector('.a-row.a-size-base.a-color-secondary');
+  const author = normalizeAuthor(row?.textContent ?? '');
+  if (author) return author;
+  return normalizeAuthor(textOf(el, ['.a-color-secondary .a-size-base']) ?? '');
 }
 
 function addReviewCandidate(candidates: string[], value: string | null | undefined): void {
@@ -253,6 +270,12 @@ function extractAsin(el: Element): string | null {
   return null;
 }
 
+/** The result's cover image, if it's an https image (never a data: placeholder). */
+export function parseCoverUrl(el: Element): string | null {
+  const src = el.querySelector('img.s-image')?.getAttribute('src') ?? '';
+  return src.startsWith('https://') ? src : null;
+}
+
 function parseResultElement(
   el: Element,
   position: number,
@@ -271,12 +294,7 @@ function parseResultElement(
         '[data-cy="title-recipe"] span',
       ]) ?? '';
 
-    const author = normalizeAuthor(
-      textOf(el, [
-        '.a-row.a-size-base.a-color-secondary .a-size-base',
-        '.a-color-secondary .a-size-base',
-      ]) ?? '',
-    );
+    const author = parseAuthor(el);
 
     const cfg = MARKETPLACES[marketplace];
     const productUrl = `${cfg.searchBase}/dp/${asin}`;
@@ -299,6 +317,7 @@ function parseResultElement(
       estimatedMonthlyRevenue: null,
       productUrl,
       hasExactTitleMatch: titleContainsKeyword(title, keyword),
+      coverUrl: parseCoverUrl(el),
     };
   } catch {
     return null;
@@ -327,21 +346,29 @@ export function parseSearchResults(
 }
 
 export function parseResultCount(doc: Document = document): number {
+  return parseResultCountDetail(doc).count;
+}
+
+/** The result count, and whether Amazon gave it as a floor ("over 50,000 results"). */
+export function parseResultCountDetail(doc: Document = document): {
+  count: number;
+  isLowerBound: boolean;
+} {
+  const pattern = /(over\s+)?([\d,]+)\s+results/i;
   const selectors = [
     '.s-desktop-toolbar .a-text-normal',
     'h2.a-size-base.a-spacing-small span',
     '[data-component-type="s-result-info-bar"] span',
   ];
-  for (const sel of selectors) {
-    const el = doc.querySelector(sel);
-    const text = el?.textContent ?? '';
-    const m = text.replace(/,/g, '').match(/([\d,]+)\s+results/i);
-    if (m) return parseInt(m[1].replace(/,/g, ''), 10);
+  const texts = selectors.map((sel) => doc.querySelector(sel)?.textContent ?? '');
+  texts.push(doc.querySelector('.s-desktop-toolbar, #search')?.textContent ?? '');
+  for (const text of texts) {
+    const m = text.match(pattern);
+    if (m) {
+      return { count: parseInt(m[2].replace(/,/g, ''), 10), isLowerBound: Boolean(m[1]) };
+    }
   }
-  const heading = doc.querySelector('.s-desktop-toolbar, #search');
-  const fallback = heading?.textContent?.match(/([\d,]+)\s+results/i);
-  if (fallback) return parseInt(fallback[1].replace(/,/g, ''), 10);
-  return 0;
+  return { count: 0, isLowerBound: false };
 }
 
 export function enrichPublisherFromProductHtml(

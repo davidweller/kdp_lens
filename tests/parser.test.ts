@@ -3,6 +3,7 @@ import {
   mergeParsedBooks,
   parseSearchResults,
   parseResultCount,
+  parseResultCountDetail,
   classifyPublisher,
 } from '@/lib/amazon-parser';
 import {
@@ -233,5 +234,76 @@ describe('amazon-parser', () => {
     const merged = mergeParsedBooks(fresh, previous);
     expect(merged[0].bsr).toBe(50000);
     expect(merged[0].estimatedMonthlyRevenue).toBe(50);
+  });
+
+  it('reports when Amazon gives the result count as a floor', () => {
+    document.body.innerHTML =
+      '<div data-component-type="s-result-info-bar"><span>1-16 of over 50,000 results for "cosy mystery"</span></div>';
+    expect(parseResultCountDetail(document)).toEqual({ count: 50000, isLowerBound: true });
+
+    document.body.innerHTML =
+      '<div data-component-type="s-result-info-bar"><span>1-16 of 331 results for "cosy mystery"</span></div>';
+    expect(parseResultCountDetail(document)).toEqual({ count: 331, isLowerBound: false });
+  });
+});
+
+describe('cover images', () => {
+  it('reads https covers and ignores placeholders', async () => {
+    const { parseCoverUrl } = await import('@/lib/amazon-parser');
+    const card = document.createElement('div');
+    card.innerHTML = '<img class="s-image" src="https://m.media-amazon.com/images/I/abc.jpg">';
+    expect(parseCoverUrl(card)).toBe('https://m.media-amazon.com/images/I/abc.jpg');
+    card.innerHTML = '<img class="s-image" src="data:image/gif;base64,R0lGOD">';
+    expect(parseCoverUrl(card)).toBeNull();
+  });
+});
+
+describe('live search card markup (amazon.co.uk, Nov 2026)', () => {
+  const card = (byline: string, price: string) => `
+    <div data-component-type="s-search-result" data-asin="B0HQ4M77Q9">
+      <h2><span>The Complete Bookish Mysteries</span></h2>
+      <div class="a-row a-size-base a-color-secondary"><div class="a-row">${byline}
+        <span class="a-letter-space"></span><span class="a-size-base a-color-secondary"> | </span>
+        <span class="a-size-base a-color-secondary a-text-normal">2 Nov 2026</span></div></div>
+      <span class="a-price"><span class="a-offscreen">${price}</span></span>
+    </div>`;
+  const parse = (html: string) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return parseSearchResults(doc, 'uk', 'cosy mystery')[0];
+  };
+
+  it('reads the author from the link after the "by" span, not the span itself', () => {
+    const book = parse(
+      card('<span class="a-size-base">by </span><a class="a-size-base" href="/e/B009">Anthea Fraser</a>', '£5.48'),
+    );
+    expect(book.author).toBe('Anthea Fraser');
+    expect(book.price).toBe(5.48);
+  });
+
+  it('keeps several authors and treats a £0.00 Kindle Unlimited price as no price', () => {
+    const book = parse(
+      card(
+        '<span class="a-size-base">by </span><span class="a-size-base">Dee MacDonald</span><span>, </span><a href="/e/1">Samara MacLaren</a>',
+        '£0.00',
+      ),
+    );
+    expect(book.author).toBe('Dee MacDonald, Samara MacLaren');
+    expect(book.price).toBeNull();
+  });
+});
+
+describe('primaryCategory', () => {
+  it('skips store-level names and drops the "(Books)" suffix', async () => {
+    const { primaryCategory } = await import('@/lib/bsr-parser');
+    expect(primaryCategory(['Books', 'Kindle Store', 'Historical Thrillers (Books)', 'Mystery'])).toBe(
+      'Historical Thrillers',
+    );
+    expect(primaryCategory(['Books', 'Kindle Store'])).toBeNull();
+  });
+
+  it('leaves star ratings and review counts out of the categories', () => {
+    const html = `<span>Best Sellers Rank: #4,724 in Books (<a href="/x">See Top 100 in Books</a>)
+      <a href="/a">Women Sleuths (Books)</a><a href="/r">4.7 4.7 out of 5 stars</a><a href="/c">(6)</a></span>`;
+    expect(parseProductPageDetailsFromHtml(html).categories).toEqual(['Women Sleuths (Books)']);
   });
 });

@@ -30,11 +30,32 @@ describe('keyword export', () => {
     const csv = exportKeywordsToCsv([keyword]);
 
     expect(csv.split('\n')[0]).toBe(
-      'keyword,marketplace,bookType,score,label,headlineSummary,flags,searchUrl,dateSaved,lastAnalysedDate,notes',
+      'keyword,marketplace,bookType,score,previousScore,label,headlineSummary,flags,searchUrl,dateSaved,lastAnalysedDate,notes',
     );
     expect(csv).toContain('"cozy mystery, village"');
     expect(csv).toContain('"Strong demand ""with caveats"""');
     expect(csv).toContain('Strong Demand');
     expect(csv).toContain('76');
+  });
+
+  it('leaves the score blank for keywords that were never analysed', () => {
+    const csv = exportKeywordsToCsv([
+      {
+        id: 'saved-2',
+        keyword: 'cosy cat mystery',
+        marketplace: 'uk',
+        bookType: 'fiction',
+        searchUrl: 'https://www.amazon.co.uk/s?k=cosy+cat+mystery',
+        savedDate: '2026-05-25T12:00:00.000Z',
+        opportunityScore: 0,
+        scoreLabel: 'Weak',
+        headlineSummary: 'Saved without analysis',
+        flags: [],
+        notes: '',
+        tags: [],
+        lastAnalysedDate: '2026-05-25T12:00:00.000Z',
+      },
+    ]);
+    expect(csv.split('\n')[1]).toContain('cosy cat mystery,uk,fiction,,,Not analysed,');
   });
 });

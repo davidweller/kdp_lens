@@ -5,7 +5,10 @@ import {
   mergeThresholdSettings,
 } from './modes';
 import { normalizeKeyword } from './suggestions';
+import { isAnalysed } from './score-utils';
+import { appendScore, historyOf } from './score-history';
 import type {
+  ScorePoint,
   AutocompletePanelPosition,
   BsrCacheEntry,
   ExtensionState,
@@ -21,7 +24,23 @@ const KEYS = {
   savedKeywords: 'savedKeywords',
   bsrCache: 'bsrCache',
   autocompletePosition: 'autocompletePosition',
+  keywordSlots: 'keywordSlots',
 } as const;
+
+/** KDP's listing form has seven keyword boxes. */
+export const KEYWORD_SLOT_COUNT = 7;
+
+export async function getKeywordSlots(): Promise<string[]> {
+  const result = await chrome.storage.local.get(KEYS.keywordSlots);
+  const stored = (result[KEYS.keywordSlots] as string[] | undefined) ?? [];
+  return Array.from({ length: KEYWORD_SLOT_COUNT }, (_, i) => stored[i] ?? '');
+}
+
+export async function setKeywordSlots(slots: string[]): Promise<void> {
+  await chrome.storage.local.set({
+    [KEYS.keywordSlots]: slots.slice(0, KEYWORD_SLOT_COUNT),
+  });
+}
 
 export async function getExtensionState(): Promise<ExtensionState> {
   const result = await chrome.storage.local.get(KEYS.extensionState);
@@ -106,8 +125,38 @@ export async function saveKeyword(record: SavedKeyword): Promise<void> {
       ? idxById
       : list.findIndex((k) => savedKeywordKey(k) === savedKeywordKey(normalizedRecord));
   if (idx >= 0) list[idx] = mergeSavedKeyword(list[idx], normalizedRecord);
-  else list.push(normalizedRecord);
+  else list.push({ ...normalizedRecord, history: historyOf(normalizedRecord) });
   await chrome.storage.local.set({ [KEYS.savedKeywords]: list });
+}
+
+/**
+ * Writes imported keywords. "replace" swaps the whole list; "merge" adds new
+ * keywords and, for ones already saved, keeps whichever was analysed last.
+ * Returns how many keywords were added and updated.
+ */
+export async function importSavedKeywords(
+  incoming: SavedKeyword[],
+  mode: 'merge' | 'replace',
+): Promise<{ added: number; updated: number }> {
+  if (mode === 'replace') {
+    await chrome.storage.local.set({ [KEYS.savedKeywords]: incoming });
+    return { added: incoming.length, updated: 0 };
+  }
+  const list = await getSavedKeywords();
+  let added = 0;
+  let updated = 0;
+  for (const record of incoming) {
+    const idx = list.findIndex((k) => savedKeywordKey(k) === savedKeywordKey(record));
+    if (idx < 0) {
+      list.push(record);
+      added++;
+    } else if (record.lastAnalysedDate > list[idx].lastAnalysedDate) {
+      list[idx] = mergeSavedKeyword(list[idx], record);
+      updated++;
+    }
+  }
+  await chrome.storage.local.set({ [KEYS.savedKeywords]: list });
+  return { added, updated };
 }
 
 function savedKeywordKey(record: SavedKeyword): string {
@@ -142,15 +191,40 @@ function mergeSavedKeyword(
     lastAnalysedDate: hasAnalysis
       ? incoming.lastAnalysedDate
       : existing.lastAnalysedDate,
+    coverUrl: incoming.coverUrl ?? existing.coverUrl ?? null,
+    history: hasAnalysis
+      ? appendScore(combinedHistory(existing, incoming), {
+          date: incoming.lastAnalysedDate,
+          score: incoming.opportunityScore,
+        })
+      : historyOf(existing),
   };
 }
 
+/** Both records' past scores (an import may carry its own), by date, without repeats. */
+function combinedHistory(existing: SavedKeyword, incoming: SavedKeyword): ScorePoint[] {
+  const seen = new Set<string>();
+  return [...historyOf(existing), ...(incoming.history ?? [])]
+    .filter((p) => {
+      const key = `${p.date}|${p.score}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function hasAnalysedScore(record: SavedKeyword): boolean {
-  return (
-    record.headlineSummary !== 'Saved without analysis' ||
-    record.opportunityScore > 0 ||
-    record.flags.length > 0
-  );
+  return isAnalysed(record);
+}
+
+/** Sets a saved keyword's notes, including clearing them. */
+export async function setKeywordNotes(id: string, notes: string): Promise<void> {
+  const list = await getSavedKeywords();
+  const idx = list.findIndex((k) => k.id === id);
+  if (idx < 0) return;
+  list[idx] = { ...list[idx], notes };
+  await chrome.storage.local.set({ [KEYS.savedKeywords]: list });
 }
 
 export async function deleteSavedKeyword(id: string): Promise<void> {
@@ -201,14 +275,14 @@ export async function setCachedBsr(entry: BsrCacheEntry): Promise<void> {
   await chrome.storage.local.set({ [KEYS.bsrCache]: trimmed });
 }
 
-export async function getAutocompletePosition(): Promise<AutocompletePanelPosition> {
+/** The position the suggestions panel was dragged to, or null to place it by the search box. */
+export async function getAutocompletePosition(): Promise<AutocompletePanelPosition | null> {
   const result = await chrome.storage.local.get(KEYS.autocompletePosition);
-  return (
-    (result[KEYS.autocompletePosition] as AutocompletePanelPosition) ?? {
-      top: 80,
-      left: 400,
-    }
-  );
+  return (result[KEYS.autocompletePosition] as AutocompletePanelPosition | undefined) ?? null;
+}
+
+export async function clearAutocompletePosition(): Promise<void> {
+  await chrome.storage.local.remove(KEYS.autocompletePosition);
 }
 
 export async function setAutocompletePosition(

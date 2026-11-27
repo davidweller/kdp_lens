@@ -5,6 +5,7 @@ import type {
   BookResult,
   BookType,
   Marketplace,
+  ScoreComponent,
   ScoringWeights,
   ThresholdSet,
   UserSettings,
@@ -100,11 +101,9 @@ function scoreRecentActivity(
   const windowMs = thresholds.recentWinnerMonths * 30 * 24 * 60 * 60 * 1000;
   const winners = bsrSample.filter((b) => {
     if (!b.publicationDate || b.bsr === null) return false;
-    const pub = new Date(b.publicationDate).getTime();
-    return (
-      now - pub <= windowMs &&
-      b.bsr < thresholds.recentWinnerBsrThreshold
-    );
+    const age = now - new Date(b.publicationDate).getTime();
+    // age >= 0 leaves out pre-orders, which aren't winners yet.
+    return age >= 0 && age <= windowMs && b.bsr < thresholds.recentWinnerBsrThreshold;
   }).length;
   if (winners >= 2) return maxPts;
   if (winners === 1) return Math.round(maxPts * 0.6);
@@ -150,6 +149,46 @@ export function calculateOpportunityScore(input: ScoringInput): number {
   );
 
   return Math.min(100, Math.max(0, Math.round(total)));
+}
+
+const COMPONENT_INFO: Record<keyof ScoringWeights, { label: string; hint: string }> = {
+  demandDepth: {
+    label: 'Demand depth',
+    hint: 'How many sampled books sell better than your target BSR. Several sellers means proven demand.',
+  },
+  topThreeRevenue: {
+    label: 'Top-3 revenue',
+    hint: 'How many of the top 3 books earn above your monthly revenue threshold.',
+  },
+  reviewWall: {
+    label: 'Review wall',
+    hint: "Whether the #1 book's review count sits in your target range and the median isn't too high to compete with.",
+  },
+  indieAccessibility: {
+    label: 'Indie access',
+    hint: 'How many of the top 10 books are independently published.',
+  },
+  recentActivity: {
+    label: 'Recent activity',
+    hint: 'Recently published books that are already selling well.',
+  },
+  salesDistribution: {
+    label: 'Sales spread',
+    hint: 'Whether sales are spread across several books rather than one.',
+  },
+};
+
+/** The score's six parts, in display order, with the maximum each can earn. */
+export function getScoreComponents(input: ScoringInput): ScoreComponent[] {
+  const weights = getWeights(input.bookType, input.settings);
+  const points = getScoringBreakdown(input);
+  return (Object.keys(COMPONENT_INFO) as Array<keyof ScoringWeights>).map((key) => ({
+    key,
+    label: COMPONENT_INFO[key].label,
+    hint: COMPONENT_INFO[key].hint,
+    points: points[key] ?? 0,
+    max: weights[key],
+  }));
 }
 
 export function getScoringBreakdown(

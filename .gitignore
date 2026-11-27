@@ -3,3 +3,4 @@ dist/
 .cursor/debug-*.log
 *.local
 .DS_Store
+.project-map/

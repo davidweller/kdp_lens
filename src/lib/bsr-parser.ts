@@ -175,35 +175,47 @@ function unique(values: string[]): string[] {
   return output;
 }
 
+/** Store-level names that say nothing about a book's niche. */
+const GENERIC_CATEGORIES = /^(books|kindle store|kindle ebooks|kindle books|audible books( & originals)?|audible audiobooks)$/i;
+
+/** The category worth showing: the first bestseller niche, never "Books", without its "(Books)" suffix. */
+export function primaryCategory(categories: string[]): string | null {
+  const first = categories.find((c) => !GENERIC_CATEGORIES.test(c.trim()));
+  return first ? first.replace(/\s*\((Books|Kindle Store)\)$/i, '') : null;
+}
+
 function parseCategoriesFromProductHtml(html: string): string[] {
-  const categories: string[] = [];
+  // Bestseller-list niches first: they are what an author can rank in.
+  const niches: string[] = [];
+  const rankIndex = html.search(/Best Sellers Rank/i);
+  if (rankIndex >= 0) {
+    const rankBlock = html.slice(rankIndex, rankIndex + 5000);
+    niches.push(
+      ...Array.from(rankBlock.matchAll(/<a[^>]*>([\s\S]*?)<\/a>/gi))
+        .map((match) => cleanText(match[1]))
+        .filter((text) => {
+          if (!text) return false;
+          if (/^see top/i.test(text)) return false;
+          if (/customer reviews?|help|terms|out of 5 stars/i.test(text)) return false;
+          if (/^\(?[\d,.\s]+\)?$/.test(text)) return false;
+          return true;
+        }),
+    );
+  }
+
+  const trail: string[] = [];
   const breadcrumb = html.match(
     /id="wayfinding-breadcrumbs_feature_div"[\s\S]{0,3000}?<\/ul>/i,
   );
   if (breadcrumb) {
-    categories.push(
+    trail.push(
       ...Array.from(breadcrumb[0].matchAll(/<a[^>]*>([\s\S]*?)<\/a>/gi))
         .map((match) => cleanText(match[1]))
         .filter(Boolean),
     );
   }
 
-  const rankIndex = html.search(/Best Sellers Rank/i);
-  if (rankIndex >= 0) {
-    const rankBlock = html.slice(rankIndex, rankIndex + 5000);
-    categories.push(
-      ...Array.from(rankBlock.matchAll(/<a[^>]*>([\s\S]*?)<\/a>/gi))
-        .map((match) => cleanText(match[1]))
-        .filter((text) => {
-          if (!text) return false;
-          if (/^see top/i.test(text)) return false;
-          if (/customer reviews?|help|terms/i.test(text)) return false;
-          return true;
-        }),
-    );
-  }
-
-  return unique(categories).slice(0, 8);
+  return unique([...niches, ...trail]).slice(0, 8);
 }
 
 export function parseProductPageDetailsFromHtml(html: string): ProductPageDetails {

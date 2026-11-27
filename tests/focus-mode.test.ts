@@ -29,4 +29,12 @@ describe('focus mode', () => {
 
     expect(hiddenFocusRules.some((rule) => rule.includes('#nav-belt') || rule.includes('#nav-search'))).toBe(false);
   });
+
+  it("keeps Amazon's filter column visible in focus mode", () => {
+    const css = readFileSync('src/content/content.css', 'utf8');
+    const hiddenFocusRules = css.match(/body\.kdp-focus-mode[^{]+{\s*display:\s*none\s*!important;\s*}/g) ?? [];
+
+    expect(hiddenFocusRules.some((rule) => rule.includes('#s-refinements'))).toBe(false);
+    expect(hiddenFocusRules.some((rule) => rule.includes('.AdHolder'))).toBe(true);
+  });
 });

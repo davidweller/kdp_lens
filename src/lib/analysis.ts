@@ -1,6 +1,6 @@
 import { generateFlags, buildHeadlineSummary } from './flags';
 import { getThresholdSet } from './modes';
-import { calculateOpportunityScore } from './scoring';
+import { calculateOpportunityScore, getScoreComponents } from './scoring';
 import { getScoreLabel, median, mean } from './score-utils';
 import type {
   BookResult,
@@ -27,9 +27,11 @@ export function buildKeywordAnalysis(
   input: BuildAnalysisInput,
 ): KeywordAnalysis {
   const bsrSize = input.bsrSampleSize ?? 5;
+  // The top N positions, not the first N books that happen to have a rank:
+  // otherwise later books slide in as their ranks arrive and the median drifts.
   const bsrSample = input.bookResults
-    .filter((b) => b.bsr !== null)
-    .slice(0, bsrSize);
+    .slice(0, bsrSize)
+    .filter((b) => b.bsr !== null);
   const top10 = input.bookResults.slice(0, 10);
 
   const bsrValues = bsrSample
@@ -42,13 +44,14 @@ export function buildKeywordAnalysis(
     .map((b) => b.price)
     .filter((p): p is number => p !== null);
 
-  const score = calculateOpportunityScore({
+  const scoringInput = {
     bookResults: input.bookResults,
     bookType: input.bookType,
     marketplace: input.marketplace,
     settings: input.settings,
     bsrSample: bsrSample.length > 0 ? bsrSample : input.bookResults.slice(0, bsrSize),
-  });
+  };
+  const score = calculateOpportunityScore(scoringInput);
 
   const flags = generateFlags({
     bookResults: input.bookResults,
@@ -79,5 +82,6 @@ export function buildKeywordAnalysis(
     flags,
     bookResults: input.bookResults,
     thresholdsUsed: getThresholdSet(input.bookType, input.settings),
+    scoreBreakdown: getScoreComponents(scoringInput),
   };
 }
