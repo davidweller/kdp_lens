@@ -72,6 +72,7 @@ describe('calculateOpportunityScore', () => {
     }));
     const settings = makeSettings({
       thresholds: {
+        ...makeSettings().thresholds,
         fiction: {
           ...makeSettings().thresholds.fiction,
           reviewCountMax: 2_000,
