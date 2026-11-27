@@ -1,4 +1,4 @@
-# KDP Research Assistant
+# KDP Lens
 
 Chrome extension (Manifest V3) that overlays market research signals on Amazon UK and US book search results.
 
