@@ -24,6 +24,8 @@ const marketplaceMocks = vi.hoisted(() => ({
   detectMarketplace: vi.fn(),
   getKeywordFromUrl: vi.fn(),
   isSearchPage: vi.fn(),
+  isBookSearch: vi.fn(() => true),
+  buildSearchUrl: vi.fn(() => 'https://www.amazon.co.uk/s?k=x&i=stripbooks'),
   normalizeAmazonUrl: vi.fn(),
   resolveMarketplacePreference: vi.fn(),
 }));
@@ -148,7 +150,7 @@ describe('content script data flow', () => {
 
     await vi.waitFor(() => {
       expect(document.getElementById('kdp-keyword-analysis-panel')?.textContent).toContain(
-        'analysis complete',
+        'Complete · sales ranks from the top',
       );
     });
 
@@ -173,7 +175,7 @@ describe('content script data flow', () => {
     expect(pageText).toContain('Reviews: 1,234');
     expect(pageText).toContain('Est. revenue: £1,677/mo');
     expect(pageText).toContain('Results331');
-    expect(pageText).toContain('Median BSR#31,173');
+    expect(pageText).toContain('Median BSR (top 2)#31,173');
     expect(pageText).toContain('High Review Wall');
     expect(pageText).not.toContain('Limited BSR Data');
 

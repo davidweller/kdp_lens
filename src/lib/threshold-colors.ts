@@ -40,6 +40,41 @@ export function indieColor(type: BookResult['publisherType']): ThresholdColor {
   return 'grey';
 }
 
+const n = (value: number): string => value.toLocaleString('en-GB');
+
+/** Why a sales rank got its colour, in words. */
+export function bsrReason(bsr: number, thresholds: ThresholdSet): string {
+  const target = `#${n(thresholds.targetBsr)}`;
+  const colour = bsrColor(bsr, thresholds);
+  if (colour === 'green') return `better than your ${target} target`;
+  if (colour === 'amber') return `within 2× your ${target} target`;
+  return `more than 2× your ${target} target`;
+}
+
+/** Why a review count got its colour, in words. */
+export function reviewReason(count: number, thresholds: ThresholdSet): string {
+  const colour = reviewColor(count, thresholds);
+  if (colour === 'green')
+    return `within your ${n(thresholds.reviewCountMin)}-${n(thresholds.reviewCountMax)} range`;
+  if (colour === 'amber')
+    return `under ${n(thresholds.reviewCountMin)}, so demand may be unproven`;
+  return `over ${n(thresholds.reviewCountMax)}, a high review wall`;
+}
+
+/** Why an estimated revenue got its colour, in words. `target` is already formatted. */
+export function revenueReason(revenue: number, threshold: number, target: string): string {
+  const colour = revenueColor(revenue, threshold);
+  if (colour === 'green') return `at or above your ${target}/mo target`;
+  if (colour === 'amber') return `at least half your ${target}/mo target`;
+  return `under half your ${target}/mo target`;
+}
+
+export function publisherReason(type: BookResult['publisherType']): string {
+  return type === 'indie'
+    ? 'independently published, so self-publishers can rank here'
+    : 'traditionally published';
+}
+
 export function getThresholdsForBookType(
   bookType: BookType,
   settings?: UserSettings | null,

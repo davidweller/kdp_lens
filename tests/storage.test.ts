@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSavedKeywords, saveKeyword } from '@/lib/storage';
+import { getSavedKeywords, saveKeyword, setKeywordNotes } from '@/lib/storage';
 import type { SavedKeyword } from '@/lib/types';
 
 function makeSaved(overrides: Partial<SavedKeyword> = {}): SavedKeyword {
@@ -109,5 +109,13 @@ describe('keyword storage', () => {
       tags: ['priority'],
       lastAnalysedDate: '2026-05-25T14:00:00.000Z',
     });
+  });
+
+  it('sets and clears notes on a saved keyword', async () => {
+    await saveKeyword(makeSaved({ notes: 'old note' }));
+    await setKeywordNotes('saved-1', 'new note');
+    expect((await getSavedKeywords())[0].notes).toBe('new note');
+    await setKeywordNotes('saved-1', '');
+    expect((await getSavedKeywords())[0].notes).toBe('');
   });
 });

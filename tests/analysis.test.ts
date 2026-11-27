@@ -88,3 +88,24 @@ describe('buildKeywordAnalysis', () => {
     expect(analysis.flags.map((flag) => flag.id)).toContain('limited-bsr-data');
   });
 });
+
+describe('BSR sample', () => {
+  it('uses the top N positions, so a rank arriving for book 7 cannot shift the median', async () => {
+    const { buildKeywordAnalysis } = await import('@/lib/analysis');
+    const { makeBook } = await import('./helpers/book');
+    const { getDefaultUserSettings } = await import('@/lib/modes');
+    const books = Array.from({ length: 10 }, (_, i) =>
+      makeBook({ searchPosition: i + 1, bsr: i === 0 ? null : (i + 1) * 1000 }),
+    );
+    const build = () =>
+      buildKeywordAnalysis({
+        keyword: 'k', marketplace: 'uk', bookType: 'fiction', searchUrl: '',
+        bookResults: books, resultCount: 100, titleMatchCount: 0, titleMatchSampleSize: 10,
+        settings: getDefaultUserSettings(), bsrSampleSize: 5,
+      });
+    // Books 2-5 have ranks 2,000-5,000; book 1 has none.
+    expect(build().medianBsr).toBe(3500);
+    books[6].bsr = 1;
+    expect(build().medianBsr).toBe(3500);
+  });
+});

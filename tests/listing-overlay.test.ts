@@ -26,7 +26,7 @@ describe('renderListingOverlay', () => {
     const overlay = document.querySelector('.kdp-overlay');
     expect(overlay?.textContent).toContain('BSR: #12,345');
     expect(overlay?.textContent).toContain('Reviews: 1,234');
-    expect(overlay?.textContent).toContain('Published: Mar 2025');
+    expect(overlay?.textContent).toMatch(/Published \d+ (mo|yr)/);
     expect(overlay?.textContent).toContain('Publisher: Indie');
     expect(overlay?.textContent).toContain('Category: Romantic Fantasy');
     expect(overlay?.textContent).toContain('Est. revenue: £1,235/mo');
@@ -40,7 +40,7 @@ describe('renderListingOverlay', () => {
       Array.from(document.querySelectorAll('.kdp-field')).find((node) =>
         node.textContent?.startsWith('Category:'),
       )?.getAttribute('title'),
-    ).toBe('Romantic Fantasy › Books');
+    ).toBe('Romantic Fantasy · Books');
   });
 
   it('renders unavailable key values as placeholders and respects visibility', () => {
@@ -64,12 +64,33 @@ describe('renderListingOverlay', () => {
     );
 
     const overlayText = document.querySelector('.kdp-overlay')?.textContent ?? '';
-    expect(overlayText).toContain('BSR: —');
-    expect(overlayText).toContain('Reviews: —');
-    expect(overlayText).toContain('Est. revenue: —');
+    expect(overlayText).toContain('BSR: n/a');
+    expect(overlayText).toContain('Reviews: n/a');
+    expect(overlayText).toContain('Est. revenue: n/a');
+    expect(overlayText).not.toContain('—');
     expect(overlayText).not.toContain('ASIN:');
     expect(overlayText).not.toContain('Published:');
     expect(overlayText).not.toContain('Category:');
+    const bsr = Array.from(document.querySelectorAll<HTMLElement>('.kdp-field')).find((f) =>
+      f.textContent?.startsWith('BSR'),
+    );
+    expect(bsr?.title).toBe("Amazon didn't show a sales rank for this edition");
+
+    // While product details are still being fetched, show "…" instead.
+    renderListingOverlay(
+      resultEl,
+      book,
+      makeState({ fieldVisibility: { asin: false } }),
+      'fiction',
+      'uk',
+      null,
+      { pending: true },
+    );
+    const loadingText = document.querySelector('.kdp-overlay')?.textContent ?? '';
+    expect(loadingText).toContain('BSR: …');
+    expect(loadingText).toContain('Est. revenue: …');
+    // Reviews come from the search page, so they never wait on a fetch.
+    expect(loadingText).toContain('Reviews: n/a');
   });
 
   it('finds the full result card when ASIN only appears in the product link', () => {
@@ -82,5 +103,36 @@ describe('renderListingOverlay', () => {
     expect(findResultElementByAsin('B09LINK123')).toBe(
       document.getElementById('result-card'),
     );
+  });
+});
+
+describe('book menu', () => {
+  it('offers copy ASIN and links to the product, Keepa and the author', async () => {
+    const { bookLinks } = await import('@/content/listing-overlay');
+    const { makeBook } = await import('./helpers/book');
+    const links = bookLinks(makeBook({ asin: 'B0TEST1234', author: 'J.M. Hall' }), 'uk');
+    expect(links.map((l) => l.href)).toEqual([
+      'https://www.amazon.co.uk/dp/B0TEST1234',
+      'https://keepa.com/#!product/2-B0TEST1234',
+      'https://www.amazon.co.uk/s?field-author=J.M.+Hall&i=stripbooks',
+    ]);
+  });
+
+  it('opens and closes from the strip without following the card link', async () => {
+    const { renderListingOverlay } = await import('@/content/listing-overlay');
+    const { makeBook, makeState } = await import('./helpers/book');
+    document.body.innerHTML =
+      '<div data-component-type="s-search-result" data-asin="B0TEST1234"><h2>Title</h2></div>';
+    renderListingOverlay(document.querySelector('[data-asin]')!, makeBook({ asin: 'B0TEST1234' }), makeState(), 'fiction', 'uk');
+    const btn = document.querySelector<HTMLButtonElement>('.kdp-book-menu-btn')!;
+    const list = document.querySelector<HTMLElement>('.kdp-book-menu-list')!;
+    expect(list.hidden).toBe(true);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    btn.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(list.hidden).toBe(false);
+    expect(list.textContent).toContain('Copy ASIN B0TEST1234');
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(list.hidden).toBe(true);
   });
 });

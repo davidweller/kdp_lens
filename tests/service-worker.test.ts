@@ -41,7 +41,7 @@ const defaultSettings: UserSettings = {
 };
 
 interface ChromeMock {
-  installListener?: () => void | Promise<void>;
+  installListener?: (details?: chrome.runtime.InstalledDetails) => void | Promise<void>;
   messageListener?: (
     message: unknown,
     sender: unknown,
@@ -49,16 +49,19 @@ interface ChromeMock {
   ) => boolean;
   queryTabs: ReturnType<typeof vi.fn>;
   sendTabMessage: ReturnType<typeof vi.fn>;
+  createTab: ReturnType<typeof vi.fn>;
 }
 
 function installChromeMock(): ChromeMock {
   const mock: ChromeMock = {
     queryTabs: vi.fn().mockResolvedValue([{ id: 11 }, { id: 22 }, {}]),
     sendTabMessage: vi.fn().mockResolvedValue(undefined),
+    createTab: vi.fn().mockResolvedValue({ id: 33 }),
   };
 
   vi.stubGlobal('chrome', {
     runtime: {
+      getURL: vi.fn((path: string) => `chrome-extension://kdp/${path}`),
       onInstalled: {
         addListener: vi.fn((listener) => {
           mock.installListener = listener;
@@ -73,6 +76,7 @@ function installChromeMock(): ChromeMock {
     tabs: {
       query: mock.queryTabs,
       sendMessage: mock.sendTabMessage,
+      create: mock.createTab,
     },
   });
 
@@ -92,6 +96,50 @@ describe('service worker release behavior', () => {
     vi.unstubAllGlobals();
     storageMocks.getUserSettings.mockResolvedValue(defaultSettings);
     storageMocks.getExtensionState.mockResolvedValue(defaultState);
+  });
+
+  it('opens Amazon search tabs requested by the content script', async () => {
+    const chromeMock = await loadServiceWorker();
+    const sendResponse = vi.fn();
+    const url = 'https://www.amazon.co.uk/s?k=cosy+mystery&i=stripbooks';
+
+    const handled = chromeMock.messageListener?.(
+      { type: 'OPEN_TAB', url },
+      { tab: { id: 7 } },
+      sendResponse,
+    );
+
+    expect(handled).toBe(true);
+    expect(chromeMock.createTab).toHaveBeenCalledWith({ url, openerTabId: 7 });
+    await vi.waitFor(() => {
+      expect(sendResponse).toHaveBeenCalledWith({ ok: true });
+    });
+  });
+
+  it('refuses to open non-Amazon URLs', async () => {
+    const chromeMock = await loadServiceWorker();
+    const sendResponse = vi.fn();
+
+    chromeMock.messageListener?.(
+      { type: 'OPEN_TAB', url: 'https://example.com/s?k=x' },
+      {},
+      sendResponse,
+    );
+
+    expect(chromeMock.createTab).not.toHaveBeenCalled();
+    expect(sendResponse).toHaveBeenCalledWith({ ok: false });
+  });
+
+  it('opens the welcome page on first install only', async () => {
+    const chromeMock = await loadServiceWorker();
+
+    await chromeMock.installListener?.({ reason: 'update' } as never);
+    expect(chromeMock.createTab).not.toHaveBeenCalled();
+
+    await chromeMock.installListener?.({ reason: 'install' } as never);
+    expect(chromeMock.createTab).toHaveBeenCalledWith({
+      url: 'chrome-extension://kdp/src/welcome/welcome.html',
+    });
   });
 
   it('applies focus mode on install without writing debug output', async () => {
@@ -295,6 +343,8 @@ describe('service worker release behavior', () => {
       expect(sendResponse).toHaveBeenCalled();
     });
     expect(fetchMock).toHaveBeenCalledTimes(5);
+    // Without the marketplace id Amazon answers 200 with no suggestions.
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('mid')).toBe('A1F83G8C2ARO7P');
     expect(sendResponse.mock.calls[0][0]).toEqual({
       ok: true,
       suggestions: [

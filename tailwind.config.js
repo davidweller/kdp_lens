@@ -3,18 +3,20 @@ export default {
   content: ['./src/**/*.{html,tsx,ts}'],
   theme: {
     extend: {
+      // Values live in src/assets/styles/tokens.css, shared with the page panels.
       colors: {
         kdp: {
-          green: '#22c55e',
-          'green-bright': '#4ade80',
-          yellow: '#eab308',
-          orange: '#f97316',
-          red: '#ef4444',
+          accent: 'var(--kdp-accent)',
+          'accent-hover': 'var(--kdp-accent-hover)',
+          'accent-soft': 'var(--kdp-accent-soft)',
+          border: 'var(--kdp-border)',
+          'border-strong': 'var(--kdp-border-strong)',
+          muted: 'var(--kdp-text-muted)',
         },
       },
       borderRadius: {
-        card: '12px',
-        row: '8px',
+        card: 'var(--kdp-radius-card)',
+        row: 'var(--kdp-radius-row)',
       },
     },
   },

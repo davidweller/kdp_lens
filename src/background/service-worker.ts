@@ -7,6 +7,7 @@ import {
   setExtensionState,
 } from '@/lib/storage';
 import { buildSuggestionPrefixes, mergeSuggestions } from '@/lib/suggestions';
+import { MARKETPLACES } from '@/lib/marketplaces';
 import type {
   MessageType,
   Marketplace,
@@ -24,7 +25,10 @@ interface FetchJob {
 const queue: FetchJob[] = [];
 let processing = false;
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details?: chrome.runtime.InstalledDetails) => {
+  if (details?.reason === 'install') {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') });
+  }
   const settings = await getUserSettings();
   if (settings.focusModeByDefault) {
     const state = await getExtensionState();
@@ -90,6 +94,7 @@ async function fetchSuggestions(
       limit: '11',
       prefix,
       alias: 'stripbooks',
+      mid: MARKETPLACES[marketplace].marketplaceId,
     });
     params.append('suggestion-type', 'KEYWORD');
     params.append('suggestion-type', 'WIDGET');
@@ -148,6 +153,18 @@ async function broadcastBsr(
   }
 }
 
+function isAmazonUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'www.amazon.co.uk' || parsed.hostname === 'www.amazon.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -162,6 +179,17 @@ chrome.runtime.onMessage.addListener(
       });
       void processQueue().catch(() => undefined);
       sendResponse({ ok: true });
+      return true;
+    }
+    if (message.type === 'OPEN_TAB') {
+      if (!isAmazonUrl(message.url)) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      chrome.tabs
+        .create({ url: message.url, openerTabId: _sender.tab?.id })
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
       return true;
     }
     if (message.type === 'FETCH_SUGGESTIONS') {

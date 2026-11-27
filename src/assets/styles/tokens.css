@@ -1,0 +1,19 @@
+/*
+ * Shared design tokens for the popup, the settings page and the in-page panels.
+ * content.css repeats this :root block (content-script CSS can't import);
+ * tests/theme.test.ts fails if the two drift apart.
+ */
+:root {
+  --kdp-accent: #2563eb;
+  --kdp-accent-hover: #1d4ed8;
+  --kdp-accent-soft: #eff6ff;
+  --kdp-text: #111827;
+  --kdp-text-muted: #4b5563;
+  --kdp-text-subtle: #6b7280;
+  --kdp-border: #e5e7eb;
+  --kdp-border-strong: #d1d5db;
+  --kdp-surface: #ffffff;
+  --kdp-surface-muted: #f9fafb;
+  --kdp-radius-card: 12px;
+  --kdp-radius-row: 8px;
+}

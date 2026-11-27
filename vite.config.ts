@@ -20,6 +20,7 @@ export default defineConfig({
       input: {
         popup: 'src/popup/popup.html',
         options: 'src/options/options.html',
+        welcome: 'src/welcome/welcome.html',
       },
     },
   },

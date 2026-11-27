@@ -167,10 +167,9 @@ export function generateFlags(input: FlagInput): Flag[] {
   const windowMs = thresholds.recentWinnerMonths * 30 * 24 * 60 * 60 * 1000;
   const recentWinners = bsrSample.filter((b) => {
     if (!b.publicationDate || b.bsr === null) return false;
-    return (
-      now - new Date(b.publicationDate).getTime() <= windowMs &&
-      b.bsr < thresholds.recentWinnerBsrThreshold
-    );
+    const age = now - new Date(b.publicationDate).getTime();
+    // age >= 0 leaves out pre-orders, which aren't winners yet.
+    return age >= 0 && age <= windowMs && b.bsr < thresholds.recentWinnerBsrThreshold;
   });
   if (!hasBsrData) {
     // Covered by Limited BSR Data.

@@ -4,6 +4,7 @@ import type { ExtensionState, UserSettings } from '@/lib/types';
 const amazonParserMocks = vi.hoisted(() => ({
   mergeParsedBooks: vi.fn(),
   parseResultCount: vi.fn(),
+  parseResultCountDetail: vi.fn(() => ({ count: 0, isLowerBound: false })),
   parseSearchResults: vi.fn(),
 }));
 
@@ -11,6 +12,8 @@ const marketplaceMocks = vi.hoisted(() => ({
   detectMarketplace: vi.fn(),
   getKeywordFromUrl: vi.fn(),
   isSearchPage: vi.fn(),
+  isBookSearch: vi.fn(() => true),
+  buildSearchUrl: vi.fn(() => 'https://www.amazon.co.uk/s?k=x&i=stripbooks'),
   normalizeAmazonUrl: vi.fn(),
   resolveMarketplacePreference: vi.fn(),
 }));
@@ -26,6 +29,7 @@ const storageMocks = vi.hoisted(() => ({
 const panelMocks = vi.hoisted(() => ({
   removeAnalysisPanel: vi.fn(),
   renderAnalysisPanel: vi.fn(),
+  showNotBookSearch: vi.fn(),
   showParseError: vi.fn(),
   showToast: vi.fn(),
 }));
@@ -89,12 +93,14 @@ function installChromeMock(): { sendMessage: ReturnType<typeof vi.fn> } {
 async function loadContentScript(
   url: string,
   isSearch = true,
+  isBookSearch = true,
 ): Promise<{ sendMessage: ReturnType<typeof vi.fn> }> {
   vi.resetModules();
   const chromeMock = installChromeMock();
   document.body.innerHTML = '<div data-component-type="s-search-results"></div>';
   marketplaceMocks.normalizeAmazonUrl.mockReturnValue(url);
   marketplaceMocks.isSearchPage.mockReturnValue(isSearch);
+  marketplaceMocks.isBookSearch.mockReturnValue(isBookSearch);
   marketplaceMocks.detectMarketplace.mockReturnValue('uk');
   marketplaceMocks.getKeywordFromUrl.mockReturnValue('cozy mystery');
   marketplaceMocks.resolveMarketplacePreference.mockReturnValue('uk');
@@ -151,6 +157,20 @@ describe('content script release error handling', () => {
       expect(panelMocks.showToast).toHaveBeenCalledWith('Re-analysis failed. Try again.');
     });
     expect(panelMocks.showParseError).not.toHaveBeenCalled();
+    expect(chromeMock.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('shows a link to the Books search instead of analysing a non-book search', async () => {
+    const chromeMock = await loadContentScript('https://www.amazon.co.uk/s?k=usb+cable', true, false);
+
+    await vi.waitFor(() => {
+      expect(panelMocks.showNotBookSearch).toHaveBeenCalledWith(
+        'cozy mystery',
+        'https://www.amazon.co.uk/s?k=x&i=stripbooks',
+      );
+    });
+    expect(amazonParserMocks.parseSearchResults).not.toHaveBeenCalled();
+    expect(panelMocks.renderAnalysisPanel).not.toHaveBeenCalled();
     expect(chromeMock.sendMessage).not.toHaveBeenCalled();
   });
 });

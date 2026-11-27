@@ -104,5 +104,5 @@ export const EXPECTED_PRODUCT_BULLETS: ProductPageDetails = {
   bsr: 311,
   publisher: 'Tor',
   publisherType: 'traditional',
-  categories: ['Books', 'Fantasy', 'Romantic Fantasy'],
+  categories: ['Romantic Fantasy', 'Books', 'Fantasy'],
 };

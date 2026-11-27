@@ -7,6 +7,8 @@ export interface MarketplaceConfig {
   currencySymbol: string;
   bsrLabel: string;
   searchBase: string;
+  /** Amazon's marketplace id; the suggestion API returns nothing without it. */
+  marketplaceId: string;
 }
 
 export const MARKETPLACES: Record<Marketplace, MarketplaceConfig> = {
@@ -17,6 +19,7 @@ export const MARKETPLACES: Record<Marketplace, MarketplaceConfig> = {
     currencySymbol: '£',
     bsrLabel: 'Best Sellers Rank',
     searchBase: 'https://www.amazon.co.uk',
+    marketplaceId: 'A1F83G8C2ARO7P',
   },
   us: {
     id: 'us',
@@ -25,6 +28,7 @@ export const MARKETPLACES: Record<Marketplace, MarketplaceConfig> = {
     currencySymbol: '$',
     bsrLabel: 'Best Sellers Rank',
     searchBase: 'https://www.amazon.com',
+    marketplaceId: 'ATVPDKIKX0DER',
   },
 };
 
@@ -63,6 +67,25 @@ export function isSearchPage(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Search-alias values for the Books, Kindle Store and Audible departments. */
+const BOOK_SEARCH_ALIASES = ['stripbooks', 'digital-text', 'audible'];
+
+/**
+ * True when the search is limited to books: the URL's department (i=) is
+ * Books, Kindle or Audible, or the page's department dropdown says so.
+ */
+export function isBookSearch(url: string, doc?: Document): boolean {
+  try {
+    const alias = new URL(url).searchParams.get('i');
+    if (alias) return BOOK_SEARCH_ALIASES.some((a) => alias.startsWith(a));
+  } catch {
+    return false;
+  }
+  const dropdown = doc?.querySelector<HTMLSelectElement>('#searchDropdownBox');
+  const selected = dropdown?.value ?? '';
+  return BOOK_SEARCH_ALIASES.some((a) => selected.includes(`search-alias=${a}`));
 }
 
 export function isSupportedPage(url: string): boolean {

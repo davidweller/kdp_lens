@@ -1,4 +1,17 @@
-import type { ScoreLabel } from './types';
+import type { SavedKeyword, ScoreLabel } from './types';
+
+export const UNANALYSED_SUMMARY = 'Saved without analysis';
+
+/** False for keywords saved from suggestions that have never been scored. */
+export function isAnalysed(
+  record: Pick<SavedKeyword, 'headlineSummary' | 'opportunityScore' | 'flags'>,
+): boolean {
+  return (
+    record.headlineSummary !== UNANALYSED_SUMMARY ||
+    record.opportunityScore > 0 ||
+    record.flags.length > 0
+  );
+}
 
 export function getScoreLabel(score: number): ScoreLabel {
   if (score < 40) return 'Weak';
@@ -8,20 +21,17 @@ export function getScoreLabel(score: number): ScoreLabel {
   return 'Strong';
 }
 
-export function getScoreColorClass(score: number): string {
-  if (score < 40) return 'text-kdp-red';
-  if (score < 60) return 'text-kdp-orange';
-  if (score < 75) return 'text-kdp-yellow';
-  if (score < 85) return 'text-kdp-green';
-  return 'text-kdp-green-bright';
-}
+/** The one score colour scale, shared by the popup and the in-page panel. */
+export const SCORE_COLOURS: Record<ScoreLabel, string> = {
+  Weak: '#dc2626',
+  Risky: '#ea580c',
+  Watchlist: '#a16207',
+  Promising: '#65a30d',
+  Strong: '#15803d',
+};
 
-export function getScoreBgClass(score: number): string {
-  if (score < 40) return 'bg-red-500';
-  if (score < 60) return 'bg-orange-500';
-  if (score < 75) return 'bg-yellow-500';
-  if (score < 85) return 'bg-green-500';
-  return 'bg-green-400';
+export function getScoreColour(score: number): string {
+  return SCORE_COLOURS[getScoreLabel(score)];
 }
 
 export function median(values: number[]): number | null {
