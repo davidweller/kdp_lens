@@ -31,3 +31,15 @@ describe('revenue estimator', () => {
     });
   });
 });
+
+describe('smooth sales curve', () => {
+  it('gives neighbouring ranks neighbouring figures, falling as rank rises', async () => {
+    const { bsrToMonthlySales } = await import('@/lib/revenue-estimator');
+    const ranks = [1_000, 1_626, 2_430, 4_724, 5_001, 20_000, 49_999, 50_001, 400_000, 750_000];
+    const sales = ranks.map((r) => bsrToMonthlySales(r, 'uk'));
+    for (let i = 1; i < sales.length; i++) expect(sales[i]).toBeLessThanOrEqual(sales[i - 1]);
+    // No cliff at a band edge.
+    expect(bsrToMonthlySales(5_001, 'uk')).toBeGreaterThan(1_490);
+    expect(bsrToMonthlySales(1_626, 'uk')).not.toBe(bsrToMonthlySales(4_724, 'uk'));
+  });
+});

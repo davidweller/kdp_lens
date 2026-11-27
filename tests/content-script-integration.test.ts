@@ -173,7 +173,7 @@ describe('content script data flow', () => {
     expect(pageText).toContain('BSR: #50,000');
     expect(pageText).toContain('Reviews: 43,000');
     expect(pageText).toContain('Reviews: 1,234');
-    expect(pageText).toContain('Est. revenue: £1,677/mo');
+    expect(pageText).toContain('Est. revenue: £2,935/mo');
     expect(pageText).toContain('Results331');
     expect(pageText).toContain('Median BSR (top 2)#31,173');
     expect(pageText).toContain('High Review Wall');

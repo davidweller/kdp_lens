@@ -11,9 +11,9 @@ describe('plain-language sales rank', () => {
   });
 
   it('turns the monthly sales estimate into a daily figure', () => {
-    expect(salesPerDayLabel(42_300, 'uk')).toBe('≈7/day');
+    expect(salesPerDayLabel(42_300, 'uk')).toBe('≈8/day');
     expect(salesPerDayLabel(900_000, 'uk')).toBe('<1/day');
-    expect(describeBsr(42_300, 'uk')).toBe('≈7/day · Steady');
+    expect(describeBsr(42_300, 'uk')).toBe('≈8/day · Steady');
   });
 
   it('shows the daily estimate and tier after the BSR on each book', () => {
@@ -25,8 +25,8 @@ describe('plain-language sales rank', () => {
     const bsr = Array.from(document.querySelectorAll<HTMLElement>('.kdp-field')).find((f) =>
       f.textContent?.startsWith('BSR'),
     );
-    expect(bsr?.textContent).toMatch(/^BSR: #42,300 \(≈7\/day · Steady\)/);
-    expect(bsr?.title).toContain('about 7 sales a day');
+    expect(bsr?.textContent).toMatch(/^BSR: #42,300 \(≈8\/day · Steady\)/);
+    expect(bsr?.title).toContain('about 8 sales a day');
   });
 
   it('says why each coloured value got its colour, not by colour alone', () => {
@@ -62,7 +62,7 @@ describe('top-3 sales target', () => {
     const { topThreeTarget } = await import('@/lib/bsr-tier');
     const books = [40_000, 2_000, null, 9_000, 4_000, 1_000].map((bsr) => makeBook({ bsr }));
     // First five ranked: 40k, 2k, 9k, 4k, 1k -> sorted 1k, 2k, 4k -> third is 4,000.
-    expect(topThreeTarget(books, 'uk', 5)).toEqual({ bsr: 4_000, perDay: '≈50/day' });
+    expect(topThreeTarget(books, 'uk', 5)).toEqual({ bsr: 4_000, perDay: '≈55/day' });
     expect(topThreeTarget(books.slice(0, 2), 'uk')).toBeNull();
   });
 
@@ -89,7 +89,7 @@ describe('top-3 sales target', () => {
     renderAnalysisPanel(analysis, makeState(), { loading: false });
     const target = document.querySelector<HTMLElement>('.kdp-target');
     expect(target?.hidden).toBe(false);
-    expect(target?.textContent).toBe('To match the top 3: ≈50 sales/day (BSR #4,000 or better)');
+    expect(target?.textContent).toBe('To match the top 3: ≈55 sales/day (BSR #4,000 or better)');
   });
 });
 
@@ -97,7 +97,7 @@ describe('top sales band', () => {
   it('shows ranks inside the top band as a floor, not an estimate', async () => {
     const { salesPerDayLabel } = await import('@/lib/bsr-tier');
     expect(salesPerDayLabel(23, 'uk')).toBe('100+/day');
-    expect(salesPerDayLabel(4000, 'uk')).toBe('≈50/day');
+    expect(salesPerDayLabel(4000, 'uk')).toBe('≈55/day');
   });
 
   it('says "over" in the strip tooltip for the top band', async () => {

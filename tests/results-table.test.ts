@@ -41,7 +41,7 @@ describe('results table data', () => {
     const bsr = COLUMNS.find((c) => c.key === 'bsr')!;
     expect(bsr.cell(books[1], ctx(['B2'])).text).toBe('…');
     expect(bsr.cell(books[1], ctx()).text).toBe('n/a');
-    expect(bsr.cell(books[2], ctx()).text).toBe('#2,000 (≈50/day)');
+    expect(bsr.cell(books[2], ctx()).text).toBe('#2,000 (≈74/day)');
   });
 
   it('exports the shown columns as CSV, blanking missing values', () => {
@@ -49,7 +49,7 @@ describe('results table data', () => {
     const csv = tableToCsv(books, ctx(), columns).split('\n');
     expect(csv[0]).toBe('#,Title,BSR');
     expect(csv[2]).toBe('2,Bravo,');
-    expect(csv[3]).toBe('3,"Charlie, the ""cat""","#2,000 (≈50/day)"');
+    expect(csv[3]).toBe('3,"Charlie, the ""cat""","#2,000 (≈74/day)"');
   });
 });
 
