@@ -177,4 +177,4 @@ Fixed during the check:
 | #23 and #411 both read "≈100/day" | The estimator's top band shows "100+/day" |
 | Popup 649 px off Amazon | Saved and Slots buttons share one row |
 
-Still open: the revenue curve is a step function from the PRD, so books in the same band show the same sales; worth revisiting before release.
+The revenue curve was a step function, so books in the same band showed the same sales. Since fixed: the estimate now interpolates between the band edges on log-log axes (`revenue-estimator.ts`); ranks under 1,000 still share the top figure, shown as "100+/day".

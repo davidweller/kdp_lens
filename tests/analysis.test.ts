@@ -36,6 +36,7 @@ describe('buildKeywordAnalysis', () => {
   it('uses custom settings for thresholds and BSR sample size', () => {
     const settings = makeSettings({
       thresholds: {
+        ...makeSettings().thresholds,
         fiction: {
           ...makeSettings().thresholds.fiction,
           targetBsr: 20_000,

@@ -1,4 +1,5 @@
-import path from 'node:path';
+/// <reference types="vitest" />
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { crx } from '@crxjs/vite-plugin';
@@ -12,7 +13,7 @@ export default defineConfig({
     port: 5173,
   },
   resolve: {
-    alias: { '@': path.resolve(__dirname, 'src') },
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   build: {
     modulePreload: false,
