@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p .",
     "smoke": "node scripts/smoke-test.cjs",
+    "store:screenshots": "node scripts/store-screenshots.cjs",
     "test:watch": "vitest"
   },
   "dependencies": {

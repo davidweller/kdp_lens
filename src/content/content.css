@@ -878,4 +878,17 @@ body.kdp-focus-mode .kdp-ac-context-menu button:hover {
 
 .kdp-table-title:hover { text-decoration: underline; }
 
+/* Long subtitles otherwise squeeze the column to a sliver and wrap to many lines. */
+.kdp-results-table td:has(> .kdp-table-title) { min-width: 200px; }
+/* Text columns (age, publisher) may wrap; numbers stay on one line. */
+.kdp-results-table td:not(.num) .kdp-field { white-space: normal; }
+/* Never clip columns: scroll sideways when every column is shown on a narrow page. */
+.kdp-results-table table { display: block; overflow-x: auto; }
+.kdp-table-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .kdp-flash { outline: 3px solid var(--kdp-accent); outline-offset: 2px; transition: outline-color 1s; }

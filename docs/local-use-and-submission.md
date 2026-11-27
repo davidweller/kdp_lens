@@ -30,13 +30,13 @@ npm install
 
 ### 2. Generate extension icons
 
-The manifest expects icon files in `src/assets/icons`. Generate the local placeholder icons before loading the extension:
+The manifest expects icon files in `src/assets/icons`. They are generated from `icon.png` at the project root and committed; rerun this only if `icon.png` changes:
 
 ```bash
 node scripts/generate-icons.mjs
 ```
 
-For submission, replace these placeholder icons with final branded icons before packaging.
+
 
 ### 3. Start the development build
 
@@ -157,7 +157,7 @@ Before building for submission, confirm:
 - `manifest.config.ts` has the intended `name`, `version`, and `description`.
 - The version number is higher than the previous submitted version.
 - `package.json` version matches the release if you are keeping package and extension versions aligned.
-- Placeholder icons in `src/assets/icons` have been replaced with final `16x16`, `48x48`, and `128x128` PNG icons.
+- `src/assets/icons` holds the `16x16`, `48x48` and `128x128` icons generated from `icon.png`.
 
 ### 2. Run tests
 
@@ -218,7 +218,7 @@ The exact asset filenames may differ because Vite fingerprints production files.
 
 Use the Chrome Web Store Developer Dashboard to create or update the listing.
 
-Prepare the listing materials before upload:
+Listing copy, permission justifications, data-use answers, the privacy policy and five 1280×800 screenshots are in `docs/store/` (`npm run store:screenshots` remakes the screenshots). Prepare the listing materials before upload:
 
 - Extension zip from the production `dist` build.
 - Final extension name and short description.

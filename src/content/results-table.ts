@@ -275,7 +275,7 @@ export function renderResultsTable(
       if (column.key === 'title') {
         const link = el('button', 'kdp-table-title', cell.text);
         link.type = 'button';
-        link.title = 'Show this book on the page';
+        link.title = `${cell.text}\nShow this book on the page`;
         link.addEventListener('click', () => scrollToBook(book.asin));
         td.appendChild(link);
       } else {
